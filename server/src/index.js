@@ -1,4 +1,7 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import * as store from './store.js';
 import { hasKey, models } from './groq.js';
@@ -151,6 +154,14 @@ app.get('/api/search', (req, res) => {
   const pool = store.allLessons().filter((l) => (!course || l.courseId === course) && l.segments.length);
   res.json({ query: q, results: q ? searchLessons(q, pool, lang(req.query.lang)) : [] });
 });
+
+// Single-service deploy: if a built frontend is present, serve it (and fall back to index.html).
+const pub = process.env.STATIC_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
+if (fs.existsSync(path.join(pub, 'index.html'))) {
+  app.use(express.static(pub));
+  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(pub, 'index.html')));
+  console.log('[web] serving frontend from', pub);
+}
 
 app.use((err, _req, res, _next) => {
   console.error(err);

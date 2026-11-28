@@ -86,8 +86,16 @@ Open-weight models used: **Whisper large-v3** (speech to text) and **gpt-oss-120
 
 ## Deploy (optional live link)
 
-- **API → Railway:** deploy `server/` (Dockerfile included). Set `GROQ_API_KEY` (optional) and `MONGO_URL` (optional).
-- **Web → Vercel:** root `client/`, set `VITE_API_URL=https://<your-railway-app>`. The mic needs HTTPS, which both provide.
+**Easiest: one Railway service (one HTTPS URL, nothing to wire up).** The root `Dockerfile` builds the React app and the API serves it.
+
+1. Railway → New Project → **Deploy from GitHub repo** → pick this repo and the branch to deploy.
+2. Railway detects the root `Dockerfile` automatically. Leave the root directory empty.
+3. (Optional) Variables → add `GROQ_API_KEY` for live transcription and AI answers. Without it the app still works.
+4. Settings → Networking → **Generate Domain**. Open the URL. Browsers allow the microphone on HTTPS.
+
+Optional MongoDB persistence: add a Railway MongoDB plugin and set `MONGO_URL` on the service. Without it, lessons live in memory.
+
+**Alternative: web on Vercel, API on Railway.** Deploy `server/` to Railway (its own Dockerfile), then deploy `client/` to Vercel with `VITE_API_URL=https://<your-railway-domain>` (no trailing slash).
 
 ## Tests
 
