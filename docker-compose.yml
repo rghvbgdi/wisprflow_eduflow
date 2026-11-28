@@ -1,0 +1,26 @@
+# One command:  docker compose up --build   ->  http://localhost:8080
+# Works with NO .env and NO keys: the demo lesson and built-in search are fully usable.
+services:
+  mongo:
+    image: mongo:7
+    volumes: [mongo-data:/data/db]
+
+  server:
+    build: ./server
+    environment:
+      PORT: "4000"
+      MONGO_URL: mongodb://mongo:27017
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_STT_MODEL: ${GROQ_STT_MODEL:-whisper-large-v3}
+      GROQ_CHAT_MODEL: ${GROQ_CHAT_MODEL:-llama-3.3-70b-versatile}
+    depends_on: [mongo] # API connects to Mongo in the background; it never blocks startup
+    restart: unless-stopped
+
+  web:
+    build: ./client
+    ports: ["8080:80"]
+    depends_on: [server]
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
