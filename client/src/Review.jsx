@@ -3,7 +3,8 @@ import { get, post } from './api.js';
 import { tr, LANGS } from './i18n.js';
 import { listenOnce, recognitionSupported, speak, stopSpeaking, abortListening } from './speech.js';
 import { useAsk, useGlossary } from './hooks.js';
-import { SegmentCard, AnswerCard, AskBar, MicIcon, mmss } from './Shared.jsx';
+import { SegmentCard, AnswerCard, AskBar, mmss } from './Shared.jsx';
+import Icon from './Icon.jsx';
 
 export default function Review({ nav, lessonId, query }) {
   const [lang, setLang] = useState(query.lang === 'hi' ? 'hi' : 'en');
@@ -69,7 +70,7 @@ export default function Review({ nav, lessonId, query }) {
   return (
     <main className="page review">
       <div className="row between">
-        <button className="btn ghost sm" onClick={() => nav('/')}>← {t('back')}</button>
+        <button className="icon-btn" onClick={() => nav('/')} aria-label={t('back')}><Icon name="back" size={18} /></button>
         <div className="langswitch" role="group" aria-label="Language">
           {LANGS.filter((l) => l.ok).map((l) => <button key={l.code} className={'seg-btn' + (lang === l.code ? ' on' : '')} onClick={() => setLang(l.code)}>{l.native}</button>)}
         </div>
@@ -78,18 +79,18 @@ export default function Review({ nav, lessonId, query }) {
       <p className="hint">{lesson.date} · {segs.length} passages · {mmss(segs.length ? segs[segs.length - 1].t + (segs[segs.length - 1].dur || 0) : 0)} · saved under <strong>{lesson.courseId === 'live' ? 'My live sessions' : 'Class 10 Physics'}</strong></p>
 
       {segs.length === 0 ? (
-        <div className="empty"><p>This lesson has no recorded passages yet.</p>{lesson.source === 'demo' && <button className="btn primary" onClick={() => nav(`/join?lesson=${lesson.id}&src=demo`)}>▶ Play the demo lesson first</button>}</div>
+        <div className="empty"><p>This lesson has no recorded passages yet.</p>{lesson.source === 'demo' && <button className="btn primary" onClick={() => nav(`/join?lesson=${lesson.id}&src=demo`)}><Icon name="play" size={14} /> Play the demo lesson first</button>}</div>
       ) : (
         <>
           <section className="card ask-review">
-            <h2>🎙 {t('askLesson')}</h2>
+            <h2><Icon name="mic" size={18} /> {t('askLesson')}</h2>
             <AnswerCard phase={ask.phase} answer={ask.answer} lang={lang} onJump={(id) => jump(id)} onAsk={ask.submit} onDismiss={ask.clear} />
             <AskBar lang={lang} ask={ask} muted={muted} setMuted={setMuted} disabledHint={lang === 'hi' ? 'जैसे: "bus वाला example कहाँ समझाया?"' : 'Try: "Where did the teacher explain the bus example?"'} />
           </section>
 
           <div className="grid2">
             <section className="card">
-              <div className="row between"><h2>{t('recap')}</h2><button className="btn ghost sm" onClick={() => speak(lesson.recap?.[lang] || '', lang)} disabled={!hasRecap}>🔊 {t('replay')}</button></div>
+              <div className="row between"><h2>{t('recap')}</h2><button className="pill-btn" onClick={() => speak(lesson.recap?.[lang] || '', lang)} disabled={!hasRecap}><Icon name="volume" size={15} /> {t('replay')}</button></div>
               {hasRecap ? <p className="recap" lang={lang === 'hi' ? 'hi' : 'en'}>{lesson.recap[lang]}</p> : <p className="hint">Recap is created when the lesson ends.</p>}
               {lesson.recap?.extractive && <p className="hint">Built from the lesson’s own lines (no AI summary available).</p>}
             </section>
@@ -103,9 +104,9 @@ export default function Review({ nav, lessonId, query }) {
           </div>
 
           <section className="card search">
-            <h2>🔎 {scope === 'lesson' ? t('searchHere') : t('searchCourse')}</h2>
+            <h2><Icon name="search" size={18} /> {scope === 'lesson' ? t('searchHere') : t('searchCourse')}</h2>
             <form className="searchrow" onSubmit={(e) => { e.preventDefault(); runSearch(q); }}>
-              <button type="button" className={'micbtn small' + (hearing ? ' on' : '')} onClick={voiceSearch} aria-label="Search by voice"><MicIcon size={22} /></button>
+              <button type="button" className={'icon-btn lg' + (hearing ? ' on' : '')} onClick={voiceSearch} aria-label="Search by voice"><Icon name="mic" size={20} /></button>
               <input value={hearing ? heard : q} onChange={(e) => setQ(e.target.value)} placeholder={lang === 'hi' ? 'जैसे: bus brake, दूसरा step…' : 'e.g. bus brake, second step, units…'} aria-label="Search the lesson" />
               <button className="btn primary" type="submit">Search</button>
             </form>

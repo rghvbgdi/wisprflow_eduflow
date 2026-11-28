@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { get, post } from './api.js';
 import { LANGS, tr } from './i18n.js';
 import { listenOnce, recognitionSupported, abortListening } from './speech.js';
+import Icon from './Icon.jsx';
 
 export default function Join({ nav, query }) {
   const [uiLang, setUiLang] = useState(query.lang === 'hi' ? 'hi' : 'en');
@@ -41,9 +42,9 @@ export default function Join({ nav, query }) {
   }
 
   const sources = [
-    { id: 'demo', icon: '🎬', title: 'Try the demo lesson', sub: 'Simulated teacher audio. No microphone, no key needed.' },
-    { id: 'device', icon: cls === 'online' ? '🖥' : '🎙', title: cls === 'online' ? 'Capture this online class' : 'Use this device’s microphone', sub: cls === 'online' ? 'Share the meeting tab with audio (Chrome). Needs the AI key for transcription.' : 'Place the phone near the teacher. Share a room code with classmates.' },
-    { id: 'feed', icon: '🔑', title: 'Join with a room code', sub: 'A classmate or teacher is already capturing.' },
+    { id: 'demo', icon: 'film', title: 'Try the demo lesson', sub: 'Simulated teacher audio. No microphone, no key needed.' },
+    { id: 'device', icon: cls === 'online' ? 'laptop' : 'mic', title: cls === 'online' ? 'Capture this online class' : 'Use this device’s microphone', sub: cls === 'online' ? 'Share the meeting tab with audio (Chrome). Needs the AI key for transcription.' : 'Place the phone near the teacher. Share a room code with classmates.' },
+    { id: 'feed', icon: 'key', title: 'Join with a room code', sub: 'A classmate or teacher is already capturing.' },
   ];
 
   async function go() {
@@ -66,14 +67,14 @@ export default function Join({ nav, query }) {
 
   return (
     <main className="page join">
-      <button className="btn ghost sm" onClick={() => nav('/')}>← {t('back')}</button>
+      <button className="icon-btn" onClick={() => nav('/')} aria-label={t('back')}><Icon name="back" size={18} /></button>
       <h1>{t('join')}{lesson && src === 'demo' ? ` · ${lesson.title}` : ''}</h1>
 
       <section className="card step">
         <h2><span className="n">1</span> {t('whereLearn')}</h2>
         <div className="choices two">
-          <button className={'choice' + (cls === 'room' ? ' on' : '')} onClick={() => setCls('room')} aria-pressed={cls === 'room'}><span className="ic">🏫</span><strong>{t('classroom')}</strong><span>Offline class. The teacher is in the room.</span></button>
-          <button className={'choice' + (cls === 'online' ? ' on' : '')} onClick={() => setCls('online')} aria-pressed={cls === 'online'}><span className="ic">💻</span><strong>{t('online')}</strong><span>Meet, Zoom, Teams or a recorded stream.</span></button>
+          <button className={'choice' + (cls === 'room' ? ' on' : '')} onClick={() => setCls('room')} aria-pressed={cls === 'room'}><span className="ic"><Icon name="school" size={22} /></span><strong>{t('classroom')}</strong><span>Offline class. The teacher is in the room.</span></button>
+          <button className={'choice' + (cls === 'online' ? ' on' : '')} onClick={() => setCls('online')} aria-pressed={cls === 'online'}><span className="ic"><Icon name="laptop" size={22} /></span><strong>{t('online')}</strong><span>Meet, Zoom, Teams or a recorded stream.</span></button>
         </div>
       </section>
 
@@ -87,7 +88,7 @@ export default function Join({ nav, query }) {
           ))}
         </div>
         <div className="row">
-          <button className={'btn' + (hearing ? ' primary' : '')} onClick={sayLanguage}>🎙 {hearing ? heard || 'Listening…' : t('sayLanguage')}</button>
+          <button className={'btn' + (hearing ? ' primary' : '')} onClick={sayLanguage}><Icon name="mic" size={16} /> {hearing ? heard || 'Listening…' : t('sayLanguage')}</button>
           <span className="hint">Say “Hindi” or “English” · या बोलें “हिंदी”</span>
         </div>
         {msg && <p className="note" role="status">{msg}</p>}
@@ -98,17 +99,17 @@ export default function Join({ nav, query }) {
         <div className="choices">
           {sources.map((s) => (
             <button key={s.id} className={'choice' + (src === s.id ? ' on' : '')} onClick={() => setSrc(s.id)} aria-pressed={src === s.id}>
-              <span className="ic">{s.icon}</span><strong>{s.title}</strong><span>{s.sub}</span>
+              <span className="ic"><Icon name={s.icon} size={22} /></span><strong>{s.title}</strong><span>{s.sub}</span>
             </button>
           ))}
         </div>
         {src === 'feed' && <label className="field">Room code<input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="e.g. K7Q2M" maxLength={8} autoCapitalize="characters" /></label>}
         {src === 'device' && <label className="field">Lesson name (optional)<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={cls === 'online' ? 'e.g. Maths with Neha ma’am' : 'e.g. Class 10 Science'} maxLength={80} /></label>}
-        {src === 'demo' && <p className="note">🎬 The demo is clearly labelled “simulated”. The listening state is shown honestly: no microphone is used.</p>}
+        {src === 'demo' && <p className="note">The demo is clearly labelled “simulated”. The listening state is shown honestly: no microphone is used.</p>}
       </section>
 
       <div className="sticky-cta">
-        <button className="btn primary lg" disabled={!ready || busy} onClick={go}>{ready ? '▶ ' + t('join') : 'Choose a language to continue'}</button>
+        <button className="btn primary lg" disabled={!ready || busy} onClick={go}>{ready ? <><Icon name="play" size={15} /> {t('join')}</> : 'Choose a language to continue'}</button>
       </div>
     </main>
   );

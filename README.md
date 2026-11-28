@@ -82,7 +82,7 @@ React (Vite) ──SSE/HTTP──▶ Express API ──▶ MongoDB (optional per
 |---|---|---|
 | `GROQ_API_KEY` (free at console.groq.com) | Whisper transcription of real audio; AI translation/explanations of live speech; AI-written answers | Banner says **key not set**. Demo lesson, built-in search/Q&A, past-lesson review, and browser-speech fallback all keep working |
 
-Open models used: **Whisper large-v3** (OpenAI, open weights) and **gpt-oss-120b** (OpenAI, open weights), served through Groq. Both can be swapped for self-hosted equivalents (e.g. faster-whisper, AI4Bharat IndicConformer / IndicTrans2) by changing `server/src/groq.js`.
+Open-weight models used: **Whisper large-v3** (speech to text) and **gpt-oss-120b** (translation and grounded answers), served through Groq. If the primary model is rate-limited (the free tier has a tokens-per-minute cap) or unavailable, the API automatically retries on `gpt-oss-20b`, and if AI is unavailable altogether it falls back to the built-in engine and says so on screen. Repeated questions are cached. Time-window questions ("what did I miss in the last two minutes?") are always answered by the deterministic engine, so they cannot be skewed by a model. Both can be swapped for self-hosted equivalents (e.g. faster-whisper, AI4Bharat IndicConformer / IndicTrans2) by changing `server/src/groq.js`.
 
 ## Deploy (optional live link)
 

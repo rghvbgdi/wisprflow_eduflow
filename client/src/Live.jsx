@@ -3,7 +3,8 @@ import { tr, LANGS } from './i18n.js';
 import { get, post } from './api.js';
 import { Capture, stopSpeaking } from './speech.js';
 import { useFeed, useAsk, useGlossary, classify } from './hooks.js';
-import { SegmentCard, AnswerCard, AskBar, mmss } from './Shared.jsx';
+import { SegmentCard, AnswerCard, AskBar } from './Shared.jsx';
+import Icon from './Icon.jsx';
 
 const ERR_TEXT = {
   MIC_DENIED: 'Microphone permission was denied. Allow it in the browser, or ask your questions by typing.',
@@ -162,12 +163,12 @@ export default function Live({ lessonId, lang: lang0, mode = 'room', source = 'd
   return (
     <div className={'live' + (embedded ? ' embedded' : '')}>
       <header className="live-head">
-        {!embedded && <button className="btn ghost sm" onClick={onBack}>← {t('back')}</button>}
+        {!embedded && <button className="icon-btn" onClick={onBack} aria-label={t('back')}><Icon name="back" size={18} /></button>}
         <div className="live-title">
           <h2>{label || title || '…'}</h2>
           <div className="meta">
-            <span className="badge">{mode === 'online' ? '💻 ' + t('online') : '🏫 ' + t('classroom')}</span>
-            {source === 'demo' && <span className="badge sim">SIM</span>}
+            <span className="tag"><Icon name={mode === 'online' ? 'laptop' : 'school'} size={13} /> {mode === 'online' ? t('online') : t('classroom')}</span>
+            {source === 'demo' && <span className="tag warn" title={t('simulated')}>Simulated</span>}
           </div>
         </div>
         <div className="langswitch" role="group" aria-label="Explanation language">
@@ -181,16 +182,16 @@ export default function Live({ lessonId, lang: lang0, mode = 'room', source = 'd
         <span className="dot" aria-hidden />
         <strong>{stateLabel}</strong>
         {source === 'demo' && listening && <span className="simnote">{t('simulated')}</span>}
-        {isHost && listening && state !== 'error' && <span className="simnote">🎙 {t('micOn')} · {engine === 'browser' ? 'Browser speech recognition' : 'Whisper large-v3'}</span>}
+        {isHost && listening && state !== 'error' && <span className="simnote">{t('micOn')} · {engine === 'browser' ? 'Browser speech recognition' : 'Whisper large-v3'}</span>}
         {feed.presence.total > 0 && (
-          <span className="mix" title={t('classMix')}>👥 {Object.entries(mix).map(([c, n]) => `${langName(c)} ${n}`).join(' · ')}</span>
+          <span className="mix" title={t('classMix')}><Icon name="users" size={13} /> {Object.entries(mix).map(([c, n]) => `${langName(c)} ${n}`).join(' · ')}</span>
         )}
         <span className="grow" />
-        {!listening && state !== 'error' && <button className="btn primary" onClick={start}>▶ {t('start')}</button>}
-        {listening && !ended && pausedAt == null && <button className="btn" onClick={pause}>⏸ {t('pause')}</button>}
-        {listening && !ended && pausedAt != null && <button className="btn primary" onClick={resume}>▶ {t('resume')}{missed > 0 ? ` (${missed})` : ''}</button>}
-        {listening && <button className="btn ghost" onClick={stop}>{isHost ? '■ End lesson' : '■ ' + t('stop')}</button>}
-        {source === 'demo' && !embedded && listening && <button className="btn ghost sm" onClick={restartDemo}>↻ {t('restart')}</button>}
+        {!listening && state !== 'error' && <button className="btn primary" onClick={start}><Icon name="play" size={14} /> <span className="bl">{t('start')}</span></button>}
+        {listening && !ended && pausedAt == null && <button className="btn" onClick={pause}><Icon name="pause" size={14} /> <span className="bl">{t('pause')}</span></button>}
+        {listening && !ended && pausedAt != null && <button className="btn primary" onClick={resume}><Icon name="play" size={14} /> <span className="bl">{t('resume')}</span>{missed > 0 ? ` (${missed})` : ''}</button>}
+        {listening && <button className="btn ghost" onClick={stop}><Icon name="stop" size={13} /> <span className="bl">{isHost ? 'End lesson' : t('stop')}</span></button>}
+        {source === 'demo' && !embedded && listening && <button className="icon-btn" onClick={restartDemo} aria-label={t('restart')} title={t('restart')}><Icon name="refresh" size={16} /></button>}
       </div>
 
       {err && (
@@ -204,7 +205,7 @@ export default function Live({ lessonId, lang: lang0, mode = 'room', source = 'd
       )}
       {soft && <div className="banner soft" role="status">{soft}</div>}
       {connBad && <div className="banner soft" role="status">{t('connLost')}</div>}
-      {isHost && listening && !err && quiet.current > 40 && <div className="banner soft">Very quiet. Move this phone closer to the teacher, or point the mic at the board side of the room.</div>}
+      {isHost && listening && !err && quiet.current > 40 && <div className="banner soft">Very quiet. Move this phone closer to the teacher.</div>}
 
       <div className="live-body">
         <div className="feedcol">
@@ -213,8 +214,9 @@ export default function Live({ lessonId, lang: lang0, mode = 'room', source = 'd
               <div className="empty">
                 {state === 'idle' ? (
                   <>
+                    <span className="orb-mini" aria-hidden><Icon name={source === 'demo' ? 'film' : 'mic'} size={26} /></span>
                     <h3>{source === 'demo' ? 'A simulated Hinglish physics class is ready' : isHost ? 'Ready to listen' : 'Ready to join'}</h3>
-                    <p>{source === 'demo' ? 'Press Start listening. A teacher mixing English and Hindi will “speak” (no microphone is used). You’ll see what was said, the explanation in your language, and key terms in their original form.' : isHost ? (mode === 'online' ? 'Press Start, then choose the meeting tab and tick “Share tab audio”.' : 'Place this phone near the teacher and press Start. It hears the room and shares it with classmates through a code.') : 'Press Start listening to follow the teacher’s lesson live.'}</p>
+                    <p>{source === 'demo' ? 'Press Start listening. A teacher mixing English and Hindi will “speak” (no microphone is used). You will see what was said, the explanation in your language, and key terms in their original form.' : isHost ? (mode === 'online' ? 'Press Start, then choose the meeting tab and tick “Share tab audio”.' : 'Place this phone near the teacher and press Start. It hears the room and shares it with classmates through a code.') : 'Press Start listening to follow the teacher’s lesson live.'}</p>
                     {isHost && (
                       <label className="inline">Teacher mostly speaks
                         <select value={teacherLang} onChange={(e) => setTeacherLang(e.target.value)}>
@@ -233,36 +235,37 @@ export default function Live({ lessonId, lang: lang0, mode = 'room', source = 'd
             ))}
             {ended && (
               <div className="ended-card">
-                <h3>✅ {t('ended')}</h3>
-                <p>{t('lessonSaved')}. Ask me anything about it, search it, or open the recap and key terms.</p>
-                <button className="btn primary" onClick={() => goReview?.(lessonId)}>📚 {t('review')}</button>
+                <span className="orb-mini ok" aria-hidden><Icon name="check" size={24} /></span>
+                <h3>{t('ended')}</h3>
+                <p>{t('lessonSaved')}. Ask anything about it, search it, or open the recap and key terms.</p>
+                <button className="btn primary" onClick={() => goReview?.(lessonId)}><Icon name="book" size={16} /> {t('review')}</button>
               </div>
             )}
           </div>
-          {!atBottom && segments.length > 2 && <button className="tolatest btn sm" onClick={toLatest}>↓ {t('jump')}</button>}
-          {pausedAt != null && missed > 0 && !ended && <div className="pausednote">⏸ {missed} new · {t('paused')}</div>}
+          {!atBottom && segments.length > 2 && <button className="tolatest" onClick={toLatest}><Icon name="down" size={15} /> {t('jump')}</button>}
+          {pausedAt != null && missed > 0 && !ended && <div className="pausednote">{missed} new · {t('paused')}</div>}
         </div>
 
         {!embedded && (
           <aside className="side">
             {isHost && code && (
-              <div className="card room">
+              <div className="panel room">
                 <span className="lbl">Room code</span>
                 <div className="code">{code}</div>
-                <p className="hint">Classmates choose “Join by code” so one phone near the teacher serves the whole bench.</p>
+                <p className="hint">Classmates choose “Join with a room code”, so one phone near the teacher serves the whole bench.</p>
               </div>
             )}
-            {isHost && listening && <div className="card"><span className="lbl">Mic level</span><div className="meter"><i style={{ width: Math.min(100, level * 400) + '%' }} /></div><p className="hint">{mode === 'room' ? 'Noise suppression and echo cancellation are on.' : 'Capturing the shared tab’s audio.'}</p></div>}
-            <div className="card">
-              <span className="lbl">{t('termsSoFar')} ({termsSoFar.length})</span>
+            {isHost && listening && <div className="panel"><span className="lbl">Mic level</span><div className="meter"><i style={{ width: Math.min(100, level * 400) + '%' }} /></div><p className="hint">{mode === 'room' ? 'Noise suppression and echo cancellation are on.' : 'Capturing the shared tab’s audio.'}</p></div>}
+            <div className="panel">
+              <span className="lbl">{t('termsSoFar')} · {termsSoFar.length}</span>
               <div className="chips">{termsSoFar.length ? termsSoFar.map((x) => <span key={x} className="chip">{x}</span>) : <span className="hint">Terms appear here in their original form.</span>}</div>
             </div>
-            <div className="card">
-              <label className="switch"><input type="checkbox" checked={colors} onChange={(e) => setColors(e.target.checked)} /> Colour words by language</label>
-              <div className="legend"><span className="tk-hi">हिन्दी words</span> <span className="tk-en">English words</span> <mark className="term">kept as-is</mark></div>
+            <div className="panel">
+              <label className="switch"><input type="checkbox" checked={colors} onChange={(e) => setColors(e.target.checked)} /><span className="track" /> Colour words by language</label>
+              <div className="legend"><span className="tk-hi">हिन्दी words</span><span className="tk-en">English words</span><mark className="term">kept as-is</mark></div>
             </div>
             {source === 'demo' && (
-              <div className="card">
+              <div className="panel">
                 <span className="lbl">Demo speed</span>
                 <div className="chips">{[1, 2, 4].map((v) => <button key={v} className={'chip' + (speed === v ? ' on' : '')} onClick={() => { setSpeed(v); post(`/api/lessons/${lessonId}/demo`, { action: 'noop', speed: v }).catch(() => {}); }}>{v}×</button>)}</div>
               </div>

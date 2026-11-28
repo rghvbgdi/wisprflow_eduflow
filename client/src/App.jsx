@@ -30,7 +30,7 @@ export default function App() {
   else view = <Home nav={nav} />;
   return (
     <>
-      <nav className="topbar"><a href="#/" className="brand"><span className="logo">E</span> EduFlow</a><span className="topnote">Voice-first classroom companion · English ⇄ हिन्दी</span></nav>
+      <nav className="topbar"><a href="#/" className="brand"><span className="logo" aria-hidden /> EduFlow</a><span className="topnote">Voice-first classroom companion · English ⇄ हिन्दी</span></nav>
       {view}
     </>
   );
