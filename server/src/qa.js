@@ -4,7 +4,7 @@
 //    synonym-aware keyword retrieval) that still returns timestamped, source-linked answers.
 // In both cases an answer must cite real segments, or say it could not find one.
 import { fmt, tokens, ordinalOf, isOrdinalWord, rawTokens, clip } from './util.js';
-import { hasKey, chatJSON, models } from './groq.js';
+import { hasKey, chatJSON } from './groq.js';
 
 const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5 };
 
@@ -106,7 +106,8 @@ const T = {
 };
 
 function ruleAnswer({ question, segments, lang, nowT }) {
-  const t = T[lang] || T.en;
+  if (!T[lang]) lang = 'en'; // built-in templates exist for English and Hindi
+  const t = T[lang];
   const now = nowOf(segments, nowT);
   if (!segments.length) return { found: false, text: t.empty, speak: t.empty, citations: [], via: 'rules' };
   const intent = classify(question);
@@ -170,11 +171,11 @@ const SYSTEM = `You are a classroom companion for Indian learners. You answer qu
 STRICT RULES:
 - Use ONLY the transcript provided. Never add lesson facts from your own knowledge. If the transcript does not contain the answer, set "found": false and do not guess.
 - Segments with "unclear": true were not heard reliably. Never treat their text as fact; say the audio was unclear.
-- Answer in the requested language ("en" = English, "hi" = simple Hindi in Devanagari). Keep technical terms, formulas, numbers, units and names exactly as in the transcript (usually English/Latin).
-- If the question is too ambiguous to answer, set "clarify" to ONE short question and leave the rest minimal.
+- Answer in the language given by "language" (a code: en = English, hi = simple Hindi in Devanagari, mr = Marathi, bn = Bengali, ta = Tamil, te = Telugu, gu = Gujarati, kn = Kannada, ml = Malayalam, pa = Punjabi). Keep technical terms, formulas, numbers, units and names exactly as in the transcript.
 - "answer": at most 3 short sentences. "speak": at most 2 short natural spoken sentences, in the SAME language as "answer", that mention the timestamp (mm:ss) of the key section.
 - "citations": array of segment ids from the transcript that support the answer.
-Return JSON: {"found":boolean,"answer":string,"speak":string,"citations":[string],"clarify":string|null}`;
+- If the transcript does not contain the answer (for example the teacher has not reached that part yet), set "found": false. Never ask the learner a question back.
+Return JSON: {"found":boolean,"answer":string,"speak":string,"citations":[string]}`;
 
 async function llmAnswer({ question, segments, lang, nowT }) {
   const now = nowOf(segments, nowT);
@@ -186,11 +187,10 @@ async function llmAnswer({ question, segments, lang, nowT }) {
     visible.slice(-6).forEach((s) => keep.add(s.id));
     pool = visible.filter((s) => keep.has(s.id));
   }
-  const transcript = pool.map((s) => ({ id: s.id, time: fmt(s.t), unclear: !!s.unclear, text: clip(s.text, 240) }));
+  const transcript = pool.map((s) => ({ id: s.id, time: fmt(s.t), unclear: !!s.unclear, text: clip(s.text, 240), ...(s.notes?.[lang] && !s.unclear ? { [lang + '_note']: clip(s.notes[lang], 200) } : {}) }));
   const out = await chatJSON(SYSTEM, { language: lang, current_lesson_time: fmt(now), question, transcript });
   const byId = new Map(visible.map((s) => [s.id, s]));
   const cits = (Array.isArray(out.citations) ? out.citations : []).map((id) => byId.get(id)).filter(Boolean);
-  if (out.clarify) return { found: false, clarify: String(out.clarify), text: String(out.clarify), speak: String(out.clarify), citations: [], via: 'llm' };
   if (!out.found || !cits.length) return null; // let the rule engine find the closest passage honestly
   return { found: true, text: String(out.answer || '').slice(0, 700), speak: String(out.speak || out.answer || '').slice(0, 300), citations: cits.map(cite), via: 'llm', model: out._model };
 }
@@ -224,31 +224,4 @@ export async function answer({ question, segments, lang = 'en', nowT, cacheKey }
     cache.set(ck, { at: Date.now(), val });
   }
   return val;
-}
-
-/** "I'm lost": re-explain one segment in simpler words, in the learner's language. */
-export async function simplifySegment({ segment, lang }) {
-  if (segment.unclear) return { text: T[lang].unclearOnly, via: 'rules' };
-  if (hasKey()) {
-    try {
-      const out = await chatJSON(
-        'Re-explain this classroom sentence in very simple words for a school learner, using ONLY what the teacher said (you may add a short everyday analogy but label it "Analogy:"). Keep formulas, numbers, units and names unchanged. Reply in ' +
-          (lang === 'hi' ? 'simple Hindi (Devanagari)' : 'simple English') +
-          '. Return JSON {"text": string} with at most 3 short sentences.',
-        { teacher_said: segment.text, terms: segment.terms }
-      );
-      if (out.text) return { text: String(out.text).slice(0, 500), via: 'llm' };
-    } catch {}
-  }
-  return { text: simple(segment, lang), via: 'rules' };
-}
-
-/* ---------- cross-lesson search (used by Review + voice search) ---------- */
-export function searchLessons(query, lessons, lang) {
-  const out = [];
-  for (const l of lessons) {
-    const ranked = scoreSegments(query, l.segments).filter((r) => r.score >= 1.5 && !r.seg.unclear).slice(0, 3);
-    for (const r of ranked) out.push({ lessonId: l.id, lessonTitle: l.title, segId: r.seg.id, t: r.seg.t, time: fmt(r.seg.t), snippet: clip(r.seg.text, 130), note: clip(note(r.seg, lang), 130), score: Number(r.score.toFixed(2)) });
-  }
-  return out.sort((a, b) => b.score - a.score).slice(0, 8);
 }

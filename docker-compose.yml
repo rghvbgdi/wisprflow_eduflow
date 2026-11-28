@@ -1,27 +1,14 @@
 # One command:  docker compose up --build   ->  http://localhost:8080
-# Works with NO .env and NO keys: the demo lesson and built-in search are fully usable.
+# Starts without any .env or keys: live text (browser recognition) and the sample class work;
+# translation, AI answers and tab-audio transcription need GROQ_API_KEY.
 services:
-  mongo:
-    image: mongo:7
-    volumes: [mongo-data:/data/db]
-
-  server:
-    build: ./server
+  app:
+    build: .
+    ports: ["8080:4000"]
     environment:
       PORT: "4000"
-      MONGO_URL: mongodb://mongo:27017
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_STT_MODEL: ${GROQ_STT_MODEL:-whisper-large-v3}
       GROQ_CHAT_MODEL: ${GROQ_CHAT_MODEL:-openai/gpt-oss-120b}
-      GROQ_CHAT_FALLBACK_MODEL: ${GROQ_CHAT_FALLBACK_MODEL:-openai/gpt-oss-20b}
-    depends_on: [mongo] # API connects to Mongo in the background; it never blocks startup
+      GROQ_CHAT_FALLBACK_MODELS: ${GROQ_CHAT_FALLBACK_MODELS:-qwen/qwen3.8-27b,openai/gpt-oss-20b}
     restart: unless-stopped
-
-  web:
-    build: ./client
-    ports: ["8080:80"]
-    depends_on: [server]
-    restart: unless-stopped
-
-volumes:
-  mongo-data:

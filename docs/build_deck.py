@@ -43,9 +43,9 @@ slide("Why current options fall short", "A transcript is not a multilingual lear
 slide("The solution", "Follow. Ask. Revise.",
  cols("<h4>The product promise</h4><p>The teacher speaks naturally. Each learner can follow and revisit the lesson in the language that works best for them, without separate classes for each language group.</p>"
       "<h4>Core flow (working end to end)</h4>" + ul([
-   "Join a lesson. Say or tap your explanation language (English or Hindi).",
+   "Choose Offline class or Online class, then say or tap two things: the language the class is spoken in, and the language you want it in.",
    "Start listening explicitly, with a clear listening state and a pause or stop control.",
-   "See what the teacher said, an explanation in your language, and key terms, formulas, numbers and names kept in their original form.",
+   "Words appear while the teacher is still speaking; about a second later each sentence appears cleaned up and translated, with formulas, numbers and key terms kept exact.",
    "Ask aloud: 'What did I miss in the last two minutes?', 'Explain that example in simple Hindi', 'Where was the second step?'",
    "Get a short spoken answer plus readable text, linked to a timestamp and source passage you can check.",
    "Resume listening. The lesson is saved under its course for search and revision."]),
@@ -58,33 +58,34 @@ slide("The solution", "Follow. Ask. Revise.",
 # 5 ---------------------------------------------------------------
 slide("Offline and online classes", "Built for how India actually learns: mostly in the room",
  table(["", "In a classroom (offline)", "Online class"], [
-  ["Audio source", "The learner's own phone or laptop microphone, with echo cancellation, noise suppression and gain control.", "The audio of the meeting browser tab (for example Meet, Zoom web, Teams web, a recorded stream), shared with the app."],
+  ["Audio source", "The phone or laptop microphone, using the browser's live speech recognition for instant words.", "The audio of the browser tab the class plays in (Meet, Zoom web, YouTube), transcribed by Whisper every few seconds."],
   ["Why it matters", "Most learners attend in person, where there is no meeting to translate. A phone near the teacher is all that is needed.", "Translators exist for calls, but not tied to a lesson record, grounded questions and revision."],
-  ["Sharing", "One device near the teacher publishes a room code. Classmates join with the code and each follows in their own language.", "Same room-code sharing."],
-  ["Noise and accents", "Low-confidence passages are flagged as unclear; listening continues. Course terms are given to the recogniser as hints.", "Same."]])
- + '<p class="callout">One shared lesson, a different language per learner. The app translates each passage once per language and shares it, so cost grows with lesson content, not with class size.</p>')
+  ["Many learners, many languages", "Up to three languages are shown side by side, so one class can serve classmates who prefer Hindi, English or (beta) other Indian languages.", "Same."],
+  ["Noise and accents", "Low-confidence sentences are flagged as unclear and not translated; listening continues. The AI writes misheard English terms back in English (e.g. फोर्स to force).", "Same, plus a filter that drops text Whisper invents on silence."]])
+ + '<p class="callout">Each sentence is translated once for all chosen languages, so cost grows with lesson content, not with the number of languages or learners reading it.</p>')
 
 # 6 ---------------------------------------------------------------
 slide("What makes it different", "Features designed for real classrooms",
  cols(ul([
-   "<b>Code-switch aware display.</b> Hindi and English words are coloured differently inside one sentence, with a Hindi/English mix bar for each passage.",
+   "<b>Live as it is spoken.</b> Words appear while the teacher talks, Hindi and English words coloured differently, then each sentence is translated about a second later.",
    "<b>Protected terms.</b> Formulas, numbers with units, names and glossary terms are extracted before translation and checked after. If a number or formula did not survive, the card warns the learner to check the original.",
    "<b>Honest uncertainty.</b> Passages below a confidence threshold are marked 'audio unclear', not translated, and can be replayed (live capture).",
    "<b>Grounded answers only.</b> Each answer cites real passages with timestamps. Not found means not found."]),
   ul([
-   "<b>One-tap 'I'm lost'.</b> Re-explains a passage in simpler words and sends an anonymous signal, so the teacher can see where the class is confused.",
-   "<b>Class language mix.</b> A live count of learners per language in the same class.",
+   "<b>One-tap 'I'm lost'.</b> Re-explains any sentence in simpler words, in the learner's language, using only what the teacher said.",
+   "<b>Side-by-side languages.</b> Up to three languages at once, so classmates with different home languages follow the same class.",
    "<b>Voice commands.</b> 'Pause', 'resume', 'mute', plus replay and mute for spoken replies.",
-   "<b>Bilingual interface.</b> The whole interface switches between English and Hindi, with large tap targets for phones."])))
+   "<b>Revise later.</b> End of class gives a recap and key-term meanings in each language; every class is saved and searchable by voice."])))
 
 # 7 ---------------------------------------------------------------
 slide("What is working today", "What is real, what is simulated",
  table(["Part", "Status"], [
-  ["Demo lesson (physics, mixed English and Hindi)", "Simulated teacher audio, clearly labelled on screen. A written script with timestamps, one deliberately unclear passage, and prepared English and Hindi notes, so the whole flow can be tried with no microphone and no key. The app never shows a fake listening state as if it were hearing the user."],
-  ["Live capture of a classroom microphone or tab audio", "Real. Audio is sent in short chunks to Whisper large-v3 and translated. Requires an API key. Without a key, classroom mode falls back to the browser's own speech recognition and says so; online mode reports that it needs the key."],
+  ["Sample class (physics, mixed English and Hindi)", "For people without a microphone. Simulated teacher audio, labelled on screen, played through the same live screen, with one deliberately unclear passage. English and Hindi translations are pre-written; other languages use the AI."],
+  ["Live classroom microphone", "Real. The browser's live speech recognition shows words instantly; each sentence is cleaned and translated by gpt-oss-120b. If a browser's recognition silently fails (e.g. Brave), a watchdog switches to Whisper automatically."],
+  ["Online class tab audio", "Real. Five-second audio windows go to Whisper large-v3; sentences cut by a window are joined back together. Requires the API key."],
   ["Voice questions", "Real, using browser speech recognition (Hindi and English India locales). Text input is always available."],
   ["Answers", "A built-in retrieval engine works with no key. With a key, an open-weight language model answers from the transcript only and every citation is validated against real passages."],
-  ["Hindi and English", "Work end to end. Other Indian languages appear in the picker and are marked 'not functional in this prototype'."],
+  ["Hindi and English", "Tested end to end. Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam and Punjabi work through AI translation and are clearly marked 'beta' (not yet evaluated)."],
   ["Accuracy", "Recognition and translation are not perfect and the product does not claim they are. Accuracy on regional accents and classroom noise is to be measured in the pilot."]]))
 
 # 8 ---------------------------------------------------------------
@@ -120,21 +121,22 @@ slide("Sizing the opportunity", "How we will size it, without inventing numbers"
 # 10 --------------------------------------------------------------
 slide("Dependencies", "What the prototype actually depends on, and what happens without it",
  table(["Dependency", "Used for", "If a key is missing, the service is down, or it becomes costly"], [
-  ["Groq API: Whisper large-v3 (open weights)", "Speech-to-text for live classroom or tab audio", "Classroom mode falls back to browser speech recognition (lower accuracy on mixed language, labelled). Online mode reports 'needs key'. The demo lesson, review and search keep working."],
-  ["Groq API: gpt-oss-120b, then gpt-oss-20b (open weights)", "Translating passages, grounded answers, 'I'm lost' re-explanations", "Automatic retry on the smaller model if rate-limited. If AI is unavailable, the built-in retrieval engine answers from the transcript and the screen says so. Time-window questions never depend on a model."],
-  ["Browser speech recognition", "Voice questions and language selection", "Text input is always available, with a clear message. Chrome or Edge recommended."],
+  ["Browser live speech recognition (Chrome, Edge)", "Instant words from the classroom microphone", "If missing or silent, the app switches to Whisper (with a key) or says clearly that another browser is needed. The sample class always works."],
+  ["Groq API: Whisper large-v3 (open weights)", "Tab audio of online classes; fallback transcription", "Online mode shows 'AI key not set' and suggests the microphone. Text Whisper invents on silence is filtered out."],
+  ["Groq API: gpt-oss-120b, then qwen3.8-27b, then gpt-oss-20b (open weights)", "Clean-up and translation of each sentence, grounded answers, recap, term meanings, 'I'm lost'", "Automatic retry on the next model if rate-limited. Without AI, live text still shows and the built-in engine answers from the transcript; the screen says so."],
+  ["Browser speech recognition (questions)", "Asking by voice, choosing a language by voice", "Typing is always available, with a clear message."],
   ["Browser text-to-speech", "Spoken replies", "Text is shown anyway; replies can be muted."],
-  ["MongoDB (optional)", "Saving lessons across restarts", "App runs fully in memory without it. It connects in the background."],
-  ["Vercel and Railway (optional)", "Hosting the live link", "Not needed to run. Docker Compose starts everything locally with one command."],
+  ["Browser local storage", "Saving lessons for revision", "Lessons stay on the learner's device; nothing is stored on the server."],
+  ["Railway (optional)", "Hosting the live link", "Not needed to run. Docker Compose starts the same single service locally with one command."],
   ["Google Fonts", "Typography only", "System fonts are used if unavailable."]]))
 
 # 11 --------------------------------------------------------------
 slide("Cost and availability risk", "Designed so no single service can break the product",
  cols("<h4>What drives cost</h4>" + ul([
-   "Speech-to-text: one call per roughly 9-second audio window per capturing device. Not per learner.",
-   "Translation: one call per spoken passage per language, shared by all learners of that language.",
+   "Speech-to-text: free in the browser for microphone classes; one Whisper call per 5-second window only for tab audio or fallback.",
+   "Translation: sentences are batched; one call covers every chosen language for those sentences.",
    "Questions: one model call per open question; repeated questions are cached; time-window questions use no model.",
-   "So cost grows with lesson hours and languages, not with class size. A class of 60 costs about the same to serve as a class of 6."]),
+   "So cost grows with lesson hours, not with the number of languages shown."]),
   "<h4>If it becomes costly or unavailable</h4>" + ul([
    "Models are open weights, so the same models can be self-hosted. The provider is isolated in one file, so swapping it is a small change.",
    "Self-host path: faster-whisper or AI4Bharat IndicConformer for speech, IndicTrans2 for Indian-language translation.",
@@ -144,10 +146,10 @@ slide("Cost and availability risk", "Designed so no single service can break the
 # 12 --------------------------------------------------------------
 slide("Trust, privacy and safety", "Learners are often minors, so we keep the data footprint small",
  ul([
-   "No accounts and no sign-up in the prototype. Joining uses a language choice and, for shared rooms, a short code.",
-   "Audio chunks are held in server memory only so a learner can replay an unclear passage. They are not written to the database.",
-   "Transcripts and notes are saved with the lesson (in the optional database). A real deployment needs an institution-level consent and retention policy, with a clear notice to learners and parents.",
-   "The 'I'm lost' signal is anonymous and counted per passage, not per learner.",
+   "No accounts and no sign-up in the prototype.",
+   "Audio clips for replay stay in the browser's memory and disappear when the page closes. The server never stores audio or lessons.",
+   "Lessons are saved only in the learner's own browser. Text is sent to the AI provider for translation; a real deployment needs an institution-level consent policy and a clear notice to learners and parents.",
+   "Microphone classes use the browser's speech service; this is stated in the product and the README.",
    "The product never claims perfect recognition. It marks uncertainty instead of presenting a guess as a fact.",
    "No secret keys live in the code. The repository includes an .env.example with placeholders, and the app starts without any keys."]))
 
@@ -155,7 +157,7 @@ slide("Trust, privacy and safety", "Learners are often minors, so we keep the da
 slide("Launch plan", "A realistic first pilot, then expand",
  table(["Phase", "What we do", "How we reach people"], [
   ["Weeks 1-2: prepare", "Fix the top issues from our own testing. Record accuracy on real classroom audio with Hindi-accented and regional-accented English speech. Add the pilot course glossary for subject terms.", "Test with volunteer teachers and learners from our own network."],
-  ["Weeks 3-6: pilot", "Run in 6 to 9 classes across a coaching centre, a polytechnic or ITI batch and a multilingual college class. One phone near the teacher, a room code for classmates.", "Approach teachers and institution heads directly. Offer a free pilot and a short setup guide. Start with teachers who already mix languages in class."],
+  ["Weeks 3-6: pilot", "Run in 6 to 9 classes across a coaching centre, a polytechnic or ITI batch and a multilingual college class. Learners use their own phones, or one phone near the teacher shown on a classroom screen.", "Approach teachers and institution heads directly. Offer a free pilot and a short setup guide. Start with teachers who already mix languages in class."],
   ["Weeks 7-10: learn", "Measure usage and outcomes (slide 14). Interview teachers and learners. Decide which languages to add first.", "Pilot learners and teachers become the first advocates; short case notes from real classes."],
   ["After the pilot: grow", "Add the next Indian languages, starting with the ones the pilot classes need. Offer to institutions and training providers; keep it free for individual learners.", "Teacher-to-teacher referral, institution partnerships, and learner communities for students who moved between states or study abroad."]]))
 
@@ -181,16 +183,16 @@ slide("Why this, why now", "Open models make it practical; honesty makes it trus
  ul([
    "Open-weight speech and language models are now strong enough to follow mixed-language speech and answer from a transcript, at a cost that scales with lessons, not learners.",
    "Voice is the natural interface for learners who are more comfortable speaking than typing.",
-   "Most Indian learners attend in person, and the product works there: one phone, one room code, many languages.",
+   "Most Indian learners attend in person, and the product works there: one phone, many languages.",
    "Trust is the differentiator: grounded answers, visible uncertainty and protected formulas, so a learner can rely on it for study."])
- + '<p class="callout">Next: measure accuracy on real classrooms, add more Indian languages, and build the teacher-side confusion view from the signals the prototype already collects.</p>')
+ + '<p class="callout">Next: measure accuracy on real classrooms, add more Indian languages, and add a shared classroom screen so one phone near the teacher can serve the whole room.</p>')
 
 # 16 --------------------------------------------------------------
 slide("Summary", "EduFlow in one slide",
  cols(ul([
    "<b>Problem:</b> learners can read the slide but miss the spoken explanation, especially in mixed English-Hindi classes.",
    "<b>Solution:</b> follow a shared lesson in your own language, ask what you missed by voice, get source-linked answers, and revise later.",
-   "<b>Offline and online:</b> classroom microphone or online-class tab audio, shared with classmates through a room code."]),
+   "<b>Offline and online:</b> classroom microphone with instant words, or the online-class tab audio."]),
   ul([
    "<b>Honest:</b> unclear audio is marked, answers are grounded, and simulated parts are labelled.",
    "<b>Dependencies:</b> open-weight models via Groq, with fallbacks at every layer. Runs with no keys.",

@@ -12,9 +12,11 @@ export const hasKey = () => !!keyValue();
 export const models = () => ({
   stt: process.env.GROQ_STT_MODEL || 'whisper-large-v3',
   chat: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b',
-  // used automatically when the primary model is rate-limited (free-tier TPM) or unavailable
-  chatFallback: process.env.GROQ_CHAT_FALLBACK_MODEL || 'openai/gpt-oss-20b',
+  // tried in order when the primary model is rate-limited (free-tier tokens/minute) or unavailable
+  fallbacks: (process.env.GROQ_CHAT_FALLBACK_MODELS || 'qwen/qwen3.8-27b,openai/gpt-oss-20b').split(',').map((x) => x.trim()).filter(Boolean),
 });
+
+const modelParams = (m) => (/gpt-oss/.test(m) ? { reasoning_effort: 'low' } : /qwen3/.test(m) ? { reasoning_effort: 'none' } : {});
 
 async function call(path, init, timeout = 25000) {
   const res = await fetch(BASE + path, {
@@ -48,7 +50,7 @@ export async function transcribe(buffer, mime, { prompt = '', language } = {}) {
 /** Chat completion that must return a JSON object. Falls back to a second model on 429/404/5xx. */
 export async function chatJSON(system, user, { temperature = 0.2 } = {}) {
   const m = models();
-  const chain = [m.chat, m.chatFallback].filter((x, i, a) => x && a.indexOf(x) === i);
+  const chain = [m.chat, ...m.fallbacks].filter((x, i, a) => x && a.indexOf(x) === i);
   let lastErr;
   for (const model of chain) {
     try {
@@ -58,8 +60,7 @@ export async function chatJSON(system, user, { temperature = 0.2 } = {}) {
         body: JSON.stringify({
           model,
           temperature,
-          // gpt-oss models are reasoning models: keep thinking short so replies stay fast in class
-          ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low' } : {}),
+          ...modelParams(model), // keep reasoning short so replies stay fast in class
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: system },
