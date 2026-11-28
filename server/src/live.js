@@ -158,6 +158,7 @@ Rules: do NOT add facts the teacher did not say; do not "fix" or guess unclear w
     );
     return { en: String(out.en || ''), hi: String(out.hi || '') };
   } catch (e) {
+    console.warn('[ai] translate failed:', e.cause?.code || e.message);
     return null;
   }
 }
@@ -206,6 +207,16 @@ export async function addSegment(id, { text, t, dur = 6, conf = 0.9, unclear = f
   return seg;
 }
 
+// Whisper invents text on silence/noise ("Thank you.", "END", "."). Never show that as teaching.
+const HALLU = /^(thank you[.! ]*|thanks for watching[.! ]*|please subscribe.*|subscribe.*|bye[.! ]*|you[.! ]*|the end[.! ]*|end[.! ]*|subtitles? by.*|amara\.org.*|\[?(music|applause|silence|noise)\]?[.! ]*|धन्यवाद[.! ।]*)$/i;
+export function isJunk(text, lp, ns) {
+  const words = text.match(/[\p{L}\p{N}]+/gu) || [];
+  if (words.length === 0) return true;
+  if (HALLU.test(text.trim()) && (lp < -0.25 || ns > 0.2)) return true;
+  if (words.length === 1 && (lp < -0.4 || ns > 0.3)) return true;
+  return false;
+}
+
 export async function ingestChunk(id, buffer, mime, offsetSec) {
   const prompt = `Classroom lesson, speaker mixes English and Hindi. Subject terms: ${COURSE_GLOSSARY_TERMS.join(', ')}.`;
   const res = await transcribe(buffer, mime, { prompt });
@@ -214,9 +225,9 @@ export async function ingestChunk(id, buffer, mime, offsetSec) {
     const text = (sg.text || '').trim();
     if (!text || text.length < 2) continue;
     const ns = sg.no_speech_prob ?? 0;
-    if (ns > 0.85) continue; // silence / pure noise: ignore rather than invent text
     const lp = sg.avg_logprob ?? -0.3;
-    const unclear = lp < -1.0 || ns > 0.6 || (sg.compression_ratio ?? 1) > 2.4;
+    if (ns > 0.85 || isJunk(text, lp, ns)) continue; // silence / pure noise: ignore rather than invent text
+    const unclear = lp < -0.85 || ns > 0.5 || (sg.compression_ratio ?? 1) > 2.4;
     const conf = Math.max(0.05, Math.min(0.99, Math.exp(lp) * (1 - ns)));
     added.push(await addSegment(id, { text, t: offsetSec + (sg.start || 0), dur: (sg.end || 0) - (sg.start || 0), conf, unclear, audio: { buffer, mime } }));
   }

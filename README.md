@@ -69,7 +69,7 @@ Recognition and translation are **not perfect**, and the product never claims th
 ```
 React (Vite) ──SSE/HTTP──▶ Express API ──▶ MongoDB (optional persistence)
    │ mic / tab audio            │──▶ Groq Whisper large-v3   (speech to text, optional key)
-   │ browser STT / TTS          └──▶ Groq Llama 3.3 70B      (translate + grounded Q&A, optional key)
+   │ browser STT / TTS          └──▶ Groq gpt-oss-120b      (translate + grounded Q&A, optional key)
 ```
 
 - `client/`: React + Vite SPA (screens: Home, Join, Live, Review, Split). Capture engine in `client/src/speech.js`.
@@ -82,7 +82,7 @@ React (Vite) ──SSE/HTTP──▶ Express API ──▶ MongoDB (optional per
 |---|---|---|
 | `GROQ_API_KEY` (free at console.groq.com) | Whisper transcription of real audio; AI translation/explanations of live speech; AI-written answers | Banner says **key not set**. Demo lesson, built-in search/Q&A, past-lesson review, and browser-speech fallback all keep working |
 
-Open models used: **Whisper large-v3** (OpenAI, open weights) and **Llama 3.3 70B** (Meta, open weights), served through Groq. Both can be swapped for self-hosted equivalents (e.g. faster-whisper, AI4Bharat IndicConformer / IndicTrans2) by changing `server/src/groq.js`.
+Open models used: **Whisper large-v3** (OpenAI, open weights) and **gpt-oss-120b** (OpenAI, open weights), served through Groq. Both can be swapped for self-hosted equivalents (e.g. faster-whisper, AI4Bharat IndicConformer / IndicTrans2) by changing `server/src/groq.js`.
 
 ## Deploy (optional live link)
 

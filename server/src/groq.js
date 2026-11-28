@@ -11,7 +11,9 @@ export const hasKey = () => !!keyValue();
 
 export const models = () => ({
   stt: process.env.GROQ_STT_MODEL || 'whisper-large-v3',
-  chat: process.env.GROQ_CHAT_MODEL || 'llama-3.3-70b-versatile',
+  chat: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b',
+  // used automatically when the primary model is rate-limited (free-tier TPM) or unavailable
+  chatFallback: process.env.GROQ_CHAT_FALLBACK_MODEL || 'openai/gpt-oss-20b',
 });
 
 async function call(path, init, timeout = 25000) {
@@ -43,21 +45,37 @@ export async function transcribe(buffer, mime, { prompt = '', language } = {}) {
   return call('/audio/transcriptions', { method: 'POST', body: form }, 40000);
 }
 
-/** Chat completion that must return a JSON object. */
+/** Chat completion that must return a JSON object. Falls back to a second model on 429/404/5xx. */
 export async function chatJSON(system, user, { temperature = 0.2 } = {}) {
-  const data = await call('/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: models().chat,
-      temperature,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: typeof user === 'string' ? user : JSON.stringify(user) },
-      ],
-    }),
-  });
-  const txt = data.choices?.[0]?.message?.content || '{}';
-  return JSON.parse(txt);
+  const m = models();
+  const chain = [m.chat, m.chatFallback].filter((x, i, a) => x && a.indexOf(x) === i);
+  let lastErr;
+  for (const model of chain) {
+    try {
+      const data = await call('/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          temperature,
+          // gpt-oss models are reasoning models: keep thinking short so replies stay fast in class
+          ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low' } : {}),
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: typeof user === 'string' ? user : JSON.stringify(user) },
+          ],
+        }),
+      });
+      const out = JSON.parse(data.choices?.[0]?.message?.content || '{}');
+      Object.defineProperty(out, '_model', { value: model, enumerable: false });
+      return out;
+    } catch (e) {
+      lastErr = e;
+      const retryable = !e.status || e.status === 429 || e.status === 404 || e.status >= 500;
+      if (!retryable) break;
+      console.warn(`[ai] ${model} failed (${e.status || e.cause?.code || e.message}); ${model === chain[chain.length - 1] ? 'no more models' : 'trying fallback'}`);
+    }
+  }
+  throw lastErr;
 }

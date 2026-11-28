@@ -176,7 +176,7 @@ export function AnswerCard({ phase, answer, lang, onJump, onResume, canResume, o
       <div className="answer-actions">
         {!a.command && a.speak && <button className="btn ghost sm" onClick={() => speak(a.speak, a.speakLang || lang)}>🔊 {t('replay')}</button>}
         {canResume && <button className="btn primary sm" onClick={onResume}>▶ {t('resumeAfter')}</button>}
-        {a.via && !a.command && <span className="via" title={a.note || ''}>{a.via === 'llm' ? `AI · ${a.model || 'Llama'}` : a.via === 'llm+rules' ? 'AI + built-in search' : 'Built-in search (no AI key needed)'}</span>}
+        {a.via && !a.command && <span className="via" title={a.note || ''}>{a.via === 'llm' ? `AI · ${(a.model || 'AI').split('/').pop()}` : a.via === 'llm+rules' ? 'AI + built-in search' : 'Built-in search (no AI key needed)'}</span>}
       </div>
       {a.note && <p className="hint">{a.note}</p>}
     </section>

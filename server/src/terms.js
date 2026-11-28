@@ -2,7 +2,7 @@
 // must stay in their original form, and verify they survived translation.
 
 const FORMULA = /\b[A-Za-z](?:_\w+)?\s*=\s*[\w\s×*\/+\-()²]+/g;
-const NUM_UNIT = /\b\d+(?:\.\d+)?\s?(?:kg|km|cm|mm|m\/s²|m\/s2|m\/s|N|J|W|V|A|Hz|g|m|s)\b/g;
+const NUM_UNIT = /\b\d+(?:\.\d+)?\s?(?:kg|km|cm|mm|m\/s²|m\/s2|m\/s|N|J|W|V|A|Hz|g|m|s)(?![A-Za-z²])/g;
 const NAME = /(?<=[\s,;(])[A-Z][a-z]+(?:'s)?(?:\s[A-Z][a-z]+)?/g;
 
 export function extractProtected(text, glossary = []) {

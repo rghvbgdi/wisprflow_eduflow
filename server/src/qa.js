@@ -172,37 +172,58 @@ STRICT RULES:
 - Segments with "unclear": true were not heard reliably. Never treat their text as fact; say the audio was unclear.
 - Answer in the requested language ("en" = English, "hi" = simple Hindi in Devanagari). Keep technical terms, formulas, numbers, units and names exactly as in the transcript (usually English/Latin).
 - If the question is too ambiguous to answer, set "clarify" to ONE short question and leave the rest minimal.
-- "answer": at most 3 short sentences. "speak": at most 2 short natural spoken sentences that mention the timestamp (mm:ss) of the key section.
+- "answer": at most 3 short sentences. "speak": at most 2 short natural spoken sentences, in the SAME language as "answer", that mention the timestamp (mm:ss) of the key section.
 - "citations": array of segment ids from the transcript that support the answer.
 Return JSON: {"found":boolean,"answer":string,"speak":string,"citations":[string],"clarify":string|null}`;
 
 async function llmAnswer({ question, segments, lang, nowT }) {
   const now = nowOf(segments, nowT);
   const visible = segments.filter((s) => s.t <= now + 1);
-  const transcript = visible.slice(-60).map((s) => ({ id: s.id, time: fmt(s.t), unclear: !!s.unclear, text: s.text, [lang === 'hi' ? 'hindi_note' : 'english_note']: s.unclear ? undefined : s.notes?.[lang] }));
+  // Lean prompt (free-tier token limits): original speech only, long lessons narrowed to the most relevant passages.
+  let pool = visible;
+  if (visible.length > 40) {
+    const keep = new Set(scoreSegments(question, visible).slice(0, 14).map((r) => r.seg.id));
+    visible.slice(-6).forEach((s) => keep.add(s.id));
+    pool = visible.filter((s) => keep.has(s.id));
+  }
+  const transcript = pool.map((s) => ({ id: s.id, time: fmt(s.t), unclear: !!s.unclear, text: clip(s.text, 240) }));
   const out = await chatJSON(SYSTEM, { language: lang, current_lesson_time: fmt(now), question, transcript });
   const byId = new Map(visible.map((s) => [s.id, s]));
   const cits = (Array.isArray(out.citations) ? out.citations : []).map((id) => byId.get(id)).filter(Boolean);
   if (out.clarify) return { found: false, clarify: String(out.clarify), text: String(out.clarify), speak: String(out.clarify), citations: [], via: 'llm' };
   if (!out.found || !cits.length) return null; // let the rule engine find the closest passage honestly
-  return { found: true, text: String(out.answer || '').slice(0, 700), speak: String(out.speak || out.answer || '').slice(0, 300), citations: cits.map(cite), via: 'llm' };
+  return { found: true, text: String(out.answer || '').slice(0, 700), speak: String(out.speak || out.answer || '').slice(0, 300), citations: cits.map(cite), via: 'llm', model: out._model };
 }
 
-export async function answer({ question, segments, lang = 'en', nowT }) {
+const cache = new Map();
+const TTL = 5 * 60 * 1000;
+
+export async function answer({ question, segments, lang = 'en', nowT, cacheKey }) {
   question = String(question || '').trim().slice(0, 400);
   if (!question) return { found: false, text: '…', speak: '', citations: [], via: 'rules' };
-  if (hasKey() && segments.length) {
-    try {
-      const r = await llmAnswer({ question, segments, lang, nowT });
-      if (r) return { ...r, model: models().chat };
-      const fallback = ruleAnswer({ question, segments, lang, nowT });
-      return { ...fallback, via: 'llm+rules', note: 'AI found nothing in the transcript; showing the closest passage.' };
-    } catch (e) {
-      const r = ruleAnswer({ question, segments, lang, nowT });
-      return { ...r, via: 'rules', note: 'AI service unavailable, answered with built-in search.' };
-    }
+  // Time-window and "simplify the example" questions are answered deterministically (covers every
+  // passage in range, no rate limits). The LLM handles open "where / what is…" questions.
+  const intent = classify(question);
+  const useAI = hasKey() && segments.length && intent.type === 'search' && !VAGUE.test(question);
+  if (!useAI) return ruleAnswer({ question, segments, lang, nowT });
+
+  const ck = cacheKey && `${cacheKey}|${segments.length}|${lang}|${question.toLowerCase()}`;
+  const hit = ck && cache.get(ck);
+  if (hit && Date.now() - hit.at < TTL) return { ...hit.val, cached: true };
+  let val;
+  try {
+    const r = await llmAnswer({ question, segments, lang, nowT });
+    if (r) val = r;
+    else val = { ...ruleAnswer({ question, segments, lang, nowT }), via: 'llm+rules', note: 'The AI found nothing in the transcript; showing the closest passage.' };
+  } catch (e) {
+    console.warn('[ai] answer failed:', e.status || e.cause?.code || e.message);
+    return { ...ruleAnswer({ question, segments, lang, nowT }), via: 'rules', note: 'AI service busy or unavailable, answered with built-in search.' };
   }
-  return ruleAnswer({ question, segments, lang, nowT });
+  if (ck) {
+    if (cache.size > 200) cache.delete(cache.keys().next().value);
+    cache.set(ck, { at: Date.now(), val });
+  }
+  return val;
 }
 
 /** "I'm lost": re-explain one segment in simpler words, in the learner's language. */

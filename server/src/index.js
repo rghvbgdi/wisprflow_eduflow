@@ -135,7 +135,7 @@ app.post('/api/lessons/:id/simplify', async (req, res) => {
 app.post('/api/lessons/:id/ask', async (req, res) => {
   const l = L(req, res);
   if (!l) return;
-  const r = await answer({ question: req.body?.question, segments: l.segments, lang: lang(req.body?.lang), nowT: typeof req.body?.nowT === 'number' ? req.body.nowT : undefined });
+  const r = await answer({ question: req.body?.question, segments: l.segments, lang: lang(req.body?.lang), nowT: typeof req.body?.nowT === 'number' ? req.body.nowT : undefined, cacheKey: l.id });
   res.json(r);
 });
 
