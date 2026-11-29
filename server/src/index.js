@@ -8,6 +8,9 @@ import { hasKey, models, transcribe } from './groq.js';
 import { answer } from './qa.js';
 import { translateBatch, defineTerm, simplify, recap, quiz } from './ai.js';
 import { isJunk, echoesPrompt } from './stt-filter.js';
+import { initBook, bookStatus, askBook } from './rag/book.js';
+import { answerFromWeb, webAvailable, googleLink } from './rag/web.js';
+import { config as ragConfig } from './rag/config.js';
 import { seedLessons, GLOSSARY, SAMPLE_QUIZ } from './seed.js';
 
 const app = express();
@@ -107,6 +110,35 @@ app.post('/api/quiz', wrap(async (req, res) => {
   catch (e) { console.warn('[ai] quiz failed:', e.status || e.message); res.status(502).json({ error: 'AI_UNAVAILABLE' }); }
 }));
 
+/* ---------------- Ask the book (RAG over the bundled science textbook) ---------------- */
+app.get('/api/book/status', (_req, res) => res.json({ ...bookStatus(), ai: hasKey(), web: webAvailable() }));
+
+app.get('/api/book/pdf', (_req, res) => {
+  const f = ragConfig().pdfPath;
+  if (!f) return res.status(404).json({ error: 'NO_PDF' });
+  res.type('application/pdf').sendFile(f); // supports range requests, so #page=N opens quickly
+});
+
+app.post('/api/book/ask', wrap(async (req, res) => {
+  const r = await askBook({ question: req.body?.question, lang: String(req.body?.lang || 'en') });
+  if (r.error === 'EMPTY') return res.status(400).json(r);
+  if (r.error === 'BOOK_NOT_READY') return res.status(503).json(r);
+  res.json({ ...r, web: webAvailable(), searchLink: r.inBook === false ? googleLink(req.body?.question || '') : undefined });
+}));
+
+// The web is searched ONLY when the student has said yes: the request must carry consent: true.
+app.post('/api/book/web', wrap(async (req, res) => {
+  if (req.body?.consent !== true) return res.status(400).json({ error: 'CONSENT_REQUIRED', message: 'The student must agree to a web search first.' });
+  const q = String(req.body?.question || '').trim().slice(0, 300);
+  if (!q) return res.status(400).json({ error: 'EMPTY' });
+  if (!webAvailable()) return res.status(503).json({ error: 'KEY_NOT_SET', message: 'TAVILY_API_KEY is not set on the server.', searchLink: googleLink(q) });
+  try { res.json(await answerFromWeb({ question: q, lang: String(req.body?.lang || 'en') })); }
+  catch (e) {
+    console.warn('[web] search failed:', e.status || e.message);
+    res.status(502).json({ error: 'WEB_FAILED', message: 'Web search is unavailable right now.', searchLink: googleLink(q) });
+  }
+}));
+
 app.use('/api', (_req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
 
 // Single-service deploy: serve the built frontend if present.
@@ -123,4 +155,5 @@ app.use((err, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 4000);
-app.listen(port, '0.0.0.0', () => console.log(`EduFlow API on :${port} (AI key: ${hasKey() ? 'set' : 'not set'})`));
+app.listen(port, '0.0.0.0', () => console.log(`EduFlow API on :${port} (AI key: ${hasKey() ? 'set' : 'not set'}, web search: ${webAvailable() ? 'on' : 'off'})`));
+initBook(); // index the textbook in the background; the rest of the app never waits for it

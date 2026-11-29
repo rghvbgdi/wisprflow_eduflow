@@ -80,14 +80,15 @@ slide("What makes it different", "Features designed for real classrooms",
 # 7 ---------------------------------------------------------------
 slide("What is working today", "What is real, what is simulated",
  table(["Part", "Status"], [
-  ["Sample class (physics, mixed English and Hindi)", "For people without a microphone. Simulated teacher audio, labelled on screen, played through the same live screen, with one deliberately unclear passage. English and Hindi translations are pre-written; other languages use the AI."],
+  ["Guided class", "Real. A first-time user plays the teacher on their own voice (or types each line) and sees translation, key terms, the formula board and homework catching work, then asks a doubt as the student."],
+  ["Ask book (textbook Q&A)", "Real. The bundled Class IX science textbook is indexed in Chroma (LangChain, local embeddings). Answers come only from retrieved passages, in the student\'s language, with chapter and page links. Out-of-book questions ask permission before a Tavily web search."],
   ["Live classroom microphone", "Real. The browser's live speech recognition shows words instantly; each sentence is cleaned and translated by gpt-oss-120b. If a browser's recognition silently fails (e.g. Brave), a watchdog switches to Whisper automatically."],
   ["Online class tab audio", "Real. Five-second audio windows go to Whisper large-v3; sentences cut by a window are joined back together. Requires the API key."],
   ["Voice questions", "Real, using browser speech recognition (Hindi and English India locales). Text input is always available."],
   ["Doubts and answers", "Real. Press-and-hold voice (with Whisper as a backup if the browser hears nothing) or typing. With a key, answers come from the transcript with validated citations, or a labelled general explanation; without a key, a built-in engine answers from the transcript."],
-  ["Formula board, quiz, notes", "Real. Formulas are extracted from each sentence by the AI (a pattern check covers written formulas without it). Practice questions are generated only from the class; the sample class has a built-in quiz for use without a key."],
+  ["Formula board, quiz, notes", "Real. Formulas are extracted from each sentence by the AI (a pattern check covers written formulas without it). Practice questions are generated only from the class, and questions using numbers the teacher never said are dropped."],
   ["Hindi and English", "Tested end to end. Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam and Punjabi work through AI translation and are clearly marked 'beta' (not yet evaluated)."],
-  ["Accuracy", "Recognition and translation are not perfect and the product does not claim they are. Accuracy on regional accents and classroom noise is to be measured in the pilot."]]))
+  ["Accuracy", "Recognition and translation are not perfect and the product does not claim they are. Accuracy on regional accents and classroom noise is to be measured in the pilot."]]), "dense")
 
 # 8 ---------------------------------------------------------------
 slide("Users and reach", "A focused pilot audience, a broad potential audience",
@@ -122,14 +123,14 @@ slide("Sizing the opportunity", "How we will size it, without inventing numbers"
 # 10 --------------------------------------------------------------
 slide("Dependencies", "What the prototype actually depends on, and what happens without it",
  table(["Dependency", "Used for", "If a key is missing, the service is down, or it becomes costly"], [
-  ["Browser live speech recognition (Chrome, Edge)", "Instant words from the classroom microphone", "If missing or silent, the app switches to Whisper (with a key) or says clearly that another browser is needed. The sample class always works."],
-  ["Groq API: Whisper large-v3 (open weights)", "Tab audio of online classes; fallback transcription", "Online mode shows 'AI key not set' and suggests the microphone. Text Whisper invents on silence is filtered out."],
-  ["Groq API: gpt-oss-120b, then qwen3.8-27b, then gpt-oss-20b (open weights)", "Clean-up and translation of each sentence, grounded answers, recap, term meanings, 'I'm lost'", "Automatic retry on the next model if rate-limited. Without AI, live text still shows and the built-in engine answers from the transcript; the screen says so."],
-  ["Browser speech recognition (questions)", "Asking by voice, choosing a language by voice", "Typing is always available, with a clear message."],
-  ["Browser text-to-speech", "Spoken replies", "Text is shown anyway; replies can be muted."],
+  ["Browser live speech recognition (Chrome, Edge)", "Instant words from the classroom microphone", "If missing or silent, the app switches to Whisper (with a key) or says clearly that another browser is needed.  The guided class can be finished by typing each line."],
+  ["Groq API: Whisper large-v3 (open weights)", "Tab audio of online classes; fallback transcription", "Online mode shows 'AI key not set' and suggests the microphone. Invented text on silence is filtered."],
+  ["Groq API: gpt-oss-120b, then qwen3.8-27b, then gpt-oss-20b (open weights)", "Clean-up and translation of each sentence, grounded answers, recap, term meanings, 'I'm lost'", "Automatic retry on the next model if rate-limited. Without AI, live text still shows and built-in search answers; the screen says so."],
+  ["Browser speech recognition and text-to-speech", "Asking by voice; the Listen button on answers", "Typing is always available; answers are text first."],
+  ["Chroma + local embeddings (LangChain)", "Ask book: the Class IX science textbook, indexed once", "Embeddings run locally, no key. If Chroma is down, only that panel says so."],
+  ["Tavily web search (via MCP)", "Only if a question is not in the textbook and the student agrees", "Without a key, a normal web-search link is offered."],
   ["Browser local storage", "Saving lessons for revision", "Lessons stay on the learner's device; nothing is stored on the server."],
-  ["Railway (optional)", "Hosting the live link", "Not needed to run. Docker Compose starts the same single service locally with one command."],
-  ["Google Fonts", "Typography only", "System fonts are used if unavailable."]]))
+  ["Railway (optional)", "Hosting the live link", "Not needed to run. Docker Compose starts the same single service locally with one command."]]), "dense")
 
 # 11 --------------------------------------------------------------
 slide("Cost and availability risk", "Designed so no single service can break the product",
@@ -223,6 +224,7 @@ th:first-child { border-radius: 10px 0 0 0 } th:last-child { border-radius: 0 10
 td { padding: 9px 12px; vertical-align: top; border-bottom: 1px solid rgba(14,14,18,.12); background: #fff }
 td:first-child { font-weight: 600; width: 22% }
 .callout { margin-top: auto; padding: 14px 20px; border-radius: 16px; background: rgba(91,61,245,.09); font-size: 17px; line-height: 1.5; color: #25252d }
+.dense table { font-size: 12.6px; line-height: 1.32 } .dense td, .dense th { padding: 6px 10px }
 .num { position: absolute; right: 40px; bottom: 22px; font-size: 13px; color: #6e6e7a }
 """
 

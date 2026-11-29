@@ -10,7 +10,7 @@ A voice-first classroom companion. The teacher speaks Hindi, English or both in 
 docker compose up --build
 ```
 
-Open **http://localhost:8080**. No `.env` and no keys are required to start. With no key, live text (browser recognition) and the sample class work; translation, AI answers and tab audio show a clear "AI key not set" state. Add `GROQ_API_KEY` (free at console.groq.com) for the full experience. `.env.example` lists every variable.
+Open **http://localhost:8080**. No `.env` and no keys are required to start. With no key, live text (browser recognition) and the guided class work; translation, AI answers and tab audio show a clear "AI key not set" state. Add `GROQ_API_KEY` (free at console.groq.com) for the full experience. `.env.example` lists every variable.
 
 Without Docker (Node 20+): `cd server && npm i && npm start`, then `cd client && npm i && npm run dev`, then open http://localhost:5173.
 
@@ -45,6 +45,7 @@ Every spoken step also has **Type it instead** and **Skip**, so the guide never 
    - English terms heard in Devanagari are fixed (`फोर्स` → *force*).
    - Numbers and formulas are kept exact, and checked after translation.
 4. **Feature panels stay visible beside the class:**
+   - **Ask book:** questions answered from the Class IX Science textbook with page links; web search only with permission (see below).
    - **Ask a doubt:** press **Hold class**, then *press and hold* the mic and speak, or type (formulas welcome), or tap a one-tap doubt such as "What did I miss in the last 2 minutes?". The AI reads the class transcript for every kind of doubt (what did I miss, summarise, explain the example, where was X), and answers **from the class** with tappable timestamps. Doubts that were not taught get a clearly labelled **general explanation**, step by step for calculations. If browser recognition hears nothing, the recorded audio is sent to Whisper, so a question is never lost.
    - **Formula board:** every formula the teacher states, *even in words* ("force equals mass into acceleration"), is pinned with what each symbol means, its unit, and every place it was used: introduced, rearranged (`a = F / m`), and worked examples (`F = 5 × 2 = 10 N`), each linked to the moment.
    - **Key terms**, with a meaning on tap.
@@ -60,13 +61,43 @@ Every spoken step also has **Type it instead** and **Skip**, so the guide never 
 
    Classes are saved in the browser under *Saved lessons*.
 
+## Ask your textbook (RAG with LangChain + Chroma)
+
+Next to *Ask a doubt*, every student has **Ask book** (also a button in the class bar, and in the revision kit): ask a question from the bundled **NCERT Class IX Science** textbook, by voice (press and hold) or text, in any language.
+
+```
+question (Hindi / Hinglish / English / ...)
+   │  LangChain: prompt | ChatGroq | JSON parser      →  English search query (only when needed)
+   ▼
+Chroma (cosine similarity, top-6 of 742 chunks)       ←  PDF → PDFLoader → chapter map from the book's contents
+   │                                                       → RecursiveCharacterTextSplitter (900/150)
+   │                                                       → local embeddings (all-MiniLM-L6-v2, no key)
+   ▼
+LangChain: prompt | ChatGroq | JSON parser            →  answer ONLY from the retrieved text, in the student's language,
+   │                                                       with chapter + page links that open the PDF at that page
+   ▼
+not in the book?  →  "This isn't in your book. Want me to search the web?"  [Yes] [No]
+                       Yes → Tavily web search through its MCP server (LangChain MCP adapter, REST fallback),
+                             answer summarised in the student's language + source links to open
+```
+
+- **Only this one book is ever indexed.** No uploads. The index is rebuilt only if the PDF or chunking settings change.
+- **"Is it in the book?"** is decided in two steps, measured on this book: a best-match cosine similarity below 0.30 is rejected straight away; otherwise the model must confirm that the retrieved text really answers the question. Related-but-unanswered questions are refused too (for example the book says the *reason* sound is faster in solids is for higher classes, so that "why" is correctly "not in the book").
+- **Permission first.** The server refuses any web search unless the request carries the student's explicit consent. Declining makes no web call.
+- **Honest fallbacks.** No Groq key: the best passages are shown without an answer. No Tavily key: "Yes" opens a normal web search in a new tab. Chroma not running: the panel says so and everything else keeps working.
+
+| Variable | Used for |
+|---|---|
+| `GROQ_API_KEY` | answers, query rewriting, translation |
+| `TAVILY_API_KEY` | web search for out-of-book questions (free key at tavily.com) |
+| `CHROMA_URL` | where Chroma runs (`docker compose` sets it; default `http://localhost:8000`) |
+
 ## Honest by design
 
 - **Unclear audio** (low recognition confidence, or speech the AI judges garbled) is marked and **not translated**. You can replay the clip. It never guesses.
 - **Answers** come only from the transcript, with citations checked against real sentences. Time-window questions ("last two minutes") are answered by a deterministic engine, not a model.
 - **Whisper hallucinations** on silence ("Thank you", "END", or its own prompt) are filtered out.
 - **Languages:** Hindi and English are tested end to end. Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam and Punjabi are marked **beta**: AI translation that works but has not been evaluated.
-- **The sample class** uses simulated teacher audio and says so on screen.
 
 ## How it works
 
@@ -90,7 +121,7 @@ Code: `client/src/engine.js` (capture), `client/src/Room.jsx` (live class), `ser
 
 | Variable | Enables | Without it |
 |---|---|---|
-| `GROQ_API_KEY` | Translation, formula extraction, AI answers, recap, quiz, term meanings, tab-audio and fallback transcription | Live text in Chrome/Edge, the guided demo and sample class (with built-in translations, formulas and quiz), built-in Q&A and search all still work; the screen says "AI key not set" |
+| `GROQ_API_KEY` | Translation, formula extraction, AI answers, recap, quiz, term meanings, tab-audio and fallback transcription | Live text in Chrome/Edge, the guided class (type or speak), and built-in search all still work; the screen says "AI key not set" |
 
 ## Deploy (live link)
 

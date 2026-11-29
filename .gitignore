@@ -3,3 +3,5 @@ dist/
 .env
 *.log
 server/public/
+chroma_data/
+.cache/

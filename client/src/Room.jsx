@@ -8,6 +8,7 @@ import { DoubtPanel, FormulaBoard, TermsPanel, ImportantPanel } from './panels.j
 import { formulaBoard, detectFormula, detectNotice, NOTICE_LABEL } from './formula.js';
 import { saveLesson } from './lessons.js';
 import LessonReview from './LessonReview.jsx';
+import BookPanel from './BookPanel.jsx';
 
 const ERR = {
   MIC_DENIED: 'Microphone access is blocked. Allow the microphone for this site (the icon at the left of the address bar), then press Try again.',
@@ -89,6 +90,7 @@ export default function Room({ query, nav }) {
   const [typed, setTyped] = useState('');
   const [termOpened, setTermOpened] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [bookAsked, setBookAsked] = useState(0);
 
   const clock = useRef(new Clock());
   const cap = useRef(null);
@@ -390,12 +392,14 @@ export default function Room({ query, nav }) {
     ['formulas', 'Formulas', 'sparkle', formulas.length],
     ['terms', 'Key terms', 'book', terms.length],
     ['important', 'Important', 'check', importantCount],
+    ['book', 'Ask book', 'book', bookAsked],
   ];
   const explore = [
     { label: 'Tap “I’m lost” on a line', done: segments.some((s) => s.simpler) },
     { label: 'Star a line with ☆ Mark', done: segments.some((s) => s.marked && !s.autoMarked) },
     { label: 'Tap a key term for its meaning', done: termOpened },
     { label: 'Ask “What did I miss?” (one-tap doubt)', done: doubts.some((d) => /miss|छूट/i.test(d.q) && d.phase === 'done') },
+    { label: 'Ask your science textbook a question', done: bookAsked > 0 },
   ];
 
   return (
@@ -556,6 +560,7 @@ export default function Room({ query, nav }) {
           {tab === 'formulas' && <FormulaBoard formulas={formulas} lang={mine} onJump={jump} onAsk={(q) => ask(q)} />}
           {tab === 'terms' && <TermsPanel terms={terms} lang={mine} onOpen={() => setTermOpened(true)} />}
           {tab === 'important' && <ImportantPanel segments={segments} lang={mine} onJump={jump} onUnmark={toggleMark} />}
+          {tab === 'book' && <BookPanel lang={mine} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onAsked={() => { if (phaseRef.current === 'live') hold(); setBookAsked((n) => n + 1); }} />}
         </aside>
       </div>
 
@@ -566,6 +571,7 @@ export default function Room({ query, nav }) {
           </button>
           <span className="kbd-hint">Double-press <kbd>I</kbd> · hold <kbd>I</kbd> to talk</span>
           <button className="btn" onClick={() => { const s = markLatest(); if (s) { setFlash(s.id); setTimeout(() => setFlash(null), 1500); } }} disabled={!segments.length}><span className="star">☆</span> Mark moment</button>
+          <button className="btn book-btn" onClick={() => { setTab('book'); document.querySelector('.side')?.scrollIntoView({ behavior: 'smooth' }); }}><Icon name="book" size={15} /> Ask the book</button>
           <button className="btn ask-btn" onClick={() => { setTab('doubts'); document.querySelector('.side')?.scrollIntoView({ behavior: 'smooth' }); }}><Icon name="mic" size={15} /> Ask a doubt</button>
           <button className={'btn end' + (step?.id === 'explore' ? ' attention' : '')} onClick={endClass}><Icon name="check" size={15} /> End class</button>
         </footer>

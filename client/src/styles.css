@@ -356,3 +356,16 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 6
 .thread.earlier { padding-top: 4px; border-top: 1px dashed var(--line); }
 .mini.listen { justify-self: start; }
 @media (max-width: 900px) { .kbd-hint { display: none; } .lp-pop { right: -60px; width: min(300px, calc(100vw - 24px)); } }
+
+/* ===== ask the book (RAG) ===== */
+.tabs { grid-template-columns: repeat(5, 1fr); } .tab { font-size: .7rem; padding: 8px 2px; white-space: nowrap; } .count { right: 4px; }
+.btn.book-btn { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); color: var(--accent); }
+.book-head { display: flex; align-items: center; gap: 12px; } .book-head > div { display: grid; } .book-head .b-ic { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: var(--accent); color: #fff; flex: none; }
+.book-status { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--accent-soft); } .book-status > div:not(.dots) { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.book-status.unavailable, .book-status.error, .book-status.offline { background: var(--warn-soft); color: var(--warn); } .book-status .meter { margin: 2px 0; }
+.cite-link { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); font-size: .76rem; font-weight: 650; text-decoration: none; } .cite-link:hover { background: var(--accent); color: #fff; }
+.consent { display: grid; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); } .consent p { display: flex; gap: 8px; align-items: flex-start; font-size: .92rem; } .consent .btn { text-decoration: none; }
+.web-proc { display: flex; align-items: center; gap: 10px; font-weight: 600; } .web-res { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.web-src { display: grid; gap: 6px; } .web-link { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); text-decoration: none; font-size: .86rem; } .web-link b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .web-link span { color: var(--muted); font-size: .76rem; } .web-link:hover { border-color: var(--accent); }
+.panel-body.book.compact { border: 0; padding: 0; background: transparent; }
+@media (max-width: 900px) { .classbar .book-btn { display: inline-flex; } }

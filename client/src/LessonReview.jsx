@@ -6,6 +6,7 @@ import { speakerOf, targetOf } from './langs.js';
 import { Row, mmss } from './ui.jsx';
 import { DoubtPanel, FormulaBoard, ImportantPanel } from './panels.jsx';
 import Coach from './Coach.jsx';
+import BookPanel from './BookPanel.jsx';
 import { formulaBoard, pick, TYPE_LABEL, NOTICE_LABEL } from './formula.js';
 import { searchLessons, saveLesson } from './lessons.js';
 
@@ -174,7 +175,7 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
       <p className="hint">{lesson.date} · {mmss(dur)} · {lesson.mode === 'online' ? 'Online' : 'Offline'} class · spoken in {speakerOf(lesson.from).label}{lesson.simulated || lesson.sample ? ' · sample (simulated audio)' : ''}</p>
 
       <div className="jumpnav no-print">
-        {[['Recap', '#rv-recap'], [`Formula sheet${formulas.length ? ` (${formulas.length})` : ''}`, '#rv-sheet'], [`Homework & important${marked.length ? ` (${marked.length})` : ''}`, '#rv-important'], ['Practice quiz', '#rv-quiz'], ['Ask a doubt', '#rv-ask'], ['Find a topic', '#rv-find'], ['Transcript', '#rv-transcript']].map(([l, sel]) => <button key={sel} className="chip" onClick={() => go(sel)}>{l}</button>)}
+        {[['Recap', '#rv-recap'], [`Formula sheet${formulas.length ? ` (${formulas.length})` : ''}`, '#rv-sheet'], [`Homework & important${marked.length ? ` (${marked.length})` : ''}`, '#rv-important'], ['Practice quiz', '#rv-quiz'], ['Ask the book', '#rv-book'], ['Ask a doubt', '#rv-ask'], ['Find a topic', '#rv-find'], ['Transcript', '#rv-transcript']].map(([l, sel]) => <button key={sel} className="chip" onClick={() => go(sel)}>{l}</button>)}
       </div>
 
       {targets.length > 1 && (
@@ -210,6 +211,10 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
       <section className="card no-print" id="rv-quiz" data-tour="quiz">
         <h2><Icon name="check" size={17} /> Practice quiz</h2>
         <Quiz lesson={lesson} lang={lang} onJump={jump} onSave={(quiz) => update({ quiz })} />
+      </section>
+
+      <section className="card no-print" id="rv-book">
+        <BookPanel lang={lang} rec={targetOf(lang).rec} whisperLang={['hi', 'en'].includes(lang) ? lang : ''} />
       </section>
 
       <section className="card no-print" id="rv-ask">
