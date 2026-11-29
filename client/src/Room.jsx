@@ -9,6 +9,7 @@ import { formulaBoard, detectFormula, detectNotice, NOTICE_LABEL } from './formu
 import { saveLesson } from './lessons.js';
 import LessonReview from './LessonReview.jsx';
 import BookPanel from './BookPanel.jsx';
+import { LookupList } from './BookFollow.jsx';
 
 const ERR = {
   MIC_DENIED: 'Microphone access is blocked. Allow the microphone for this site (the icon at the left of the address bar), then press Try again.',
@@ -35,7 +36,7 @@ const command = (q) => {
   if (/^(please )?(mute|चुप)/.test(s)) return 'mute';
   return null;
 };
-const compact = (segs) => segs.map(({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, notice, marked, autoMarked }) => ({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, notice, marked, autoMarked }));
+const compact = (segs) => segs.map(({ id, t, text, notes, terms, kind, exampleNo, stepNo, formula, notice, marked, autoMarked }) => ({ id, t, text, notes, terms, kind, exampleNo, stepNo, formula, notice, marked, autoMarked }));
 
 /* ---------- guided class: the user plays the teacher, the screen is the student's view ---------- */
 const PHRASES = {
@@ -91,6 +92,7 @@ export default function Room({ query, nav }) {
   const [termOpened, setTermOpened] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [bookAsked, setBookAsked] = useState(0);
+  const [bookReady, setBookReady] = useState(false);
 
   const clock = useRef(new Clock());
   const cap = useRef(null);
@@ -116,6 +118,28 @@ export default function Room({ query, nav }) {
     const el = listRef.current;
     if (el && nearBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [segments.length]);
+
+  // is the textbook indexed? (checked until ready)
+  useEffect(() => {
+    let stop = false; let t;
+    const tick = async () => { try { const s = await get('/api/book/status'); if (stop) return; if (s.status === 'ready') setBookReady(true); else t = setTimeout(tick, 3000); } catch { if (!stop) t = setTimeout(tick, 5000); } };
+    tick();
+    return () => { stop = true; clearTimeout(t); };
+  }, []);
+  // manual: "Draw this" turns one line (plus the three before it) into a diagram
+  function drawFor(seg) {
+    patch(seg.id, { diagram: 'loading' });
+    const i = segsRef.current.findIndex((x) => x.id === seg.id);
+    const context = segsRef.current.slice(Math.max(0, i - 3), i).map((x) => x.text);
+    post('/api/diagram', { text: seg.text, context, lang: mine })
+      .then((d) => patch(seg.id, { diagram: d }))
+      .catch((e) => patch(seg.id, { diagram: { error: e.status === 503 ? 'Needs the AI key (not set on this server)' : 'Could not draw this right now' } }));
+  }
+  // manual: only when the student taps "Find in book" under a line
+  function findInBook(seg) {
+    patch(seg.id, { book: 'loading' });
+    post('/api/book/locate', { text: seg.text }).then((b) => patch(seg.id, { book: b })).catch(() => patch(seg.id, { book: { match: false } }));
+  }
 
   /* ---------- guided class: detect when each step has been done ---------- */
   const step = tour ? STEPS[tour.i] : null;
@@ -152,7 +176,7 @@ export default function Room({ query, nav }) {
     const done = {
       hello: fresh.some(ready),
       topic: fresh.some(ready),
-      formula: segments.some((s) => s.formula && !s.unclear),
+      formula: segments.some((s) => s.formula),
       homework: segments.some((s) => s.notice && s.notice.type !== 'important'),
       doubt: doubts.some((d) => d.phase === 'done' && d.answer?.via !== 'command'),
     }[step.id];
@@ -175,11 +199,9 @@ export default function Room({ query, nav }) {
   /* ---------------- translation pipeline: one request in flight, sentences batched ---------------- */
   const patch = (id, p) => setSegments((ss) => ss.map((s) => (s.id === id ? { ...s, ...(typeof p === 'function' ? p(s) : p) } : s)));
 
-  function addFinal({ id, text, conf, t, unclear }) {
-    const isUnclear = !!unclear || (conf > 0 && conf < 0.45); // the recogniser itself was unsure
-    const seg = { id, t, text, conf, unclear: isUnclear, notes: {}, terms: [], status: isUnclear ? 'unclear' : 'pending', formula: isUnclear ? null : detectFormula(text), notice: null, marked: false };
+  function addFinal({ id, text, t }) {
+    const seg = { id, t, text, notes: {}, terms: [], status: 'pending', formula: detectFormula(text), notice: null, marked: false };
     setSegments((ss) => [...ss, seg].sort((x, y) => x.t - y.t));
-    if (isUnclear) return;
     queue.current.push({ id, text, to: targetsRef.current });
     flush();
   }
@@ -202,13 +224,13 @@ export default function Room({ query, nav }) {
         const important = x.notice?.type === 'important';
         patch(x.id, (s) => ({
           text: x.clean, notes: { ...s.notes, ...x.tr }, terms: x.terms, formula: x.formula || s.formula, notice: x.notice || null,
-          unclear: x.unclear, verify: x.verify, status: x.unclear ? 'unclear' : 'done',
+          verify: x.verify, status: 'done',
           ...(important ? { marked: true, autoMarked: true } : {}),
         }));
         if (important) {
           // "this is important for the exam" usually refers to what was just taught: star that line too
           const i = segsRef.current.findIndex((s) => s.id === x.id);
-          const prev = [...segsRef.current.slice(0, i)].reverse().find((s) => !s.unclear);
+          const prev = [...segsRef.current.slice(0, i)].reverse().find(Boolean);
           if (prev) patch(prev.id, { marked: true, autoMarked: true });
         }
       }
@@ -256,7 +278,7 @@ export default function Room({ query, nav }) {
     targetsRef.current = [code];
     setMine(code);
     // translate what was already said into the new language (most recent first matters most)
-    const todo = segsRef.current.filter((s) => !s.unclear && !s.notes?.[code] && s.status !== 'pending').slice(-30);
+    const todo = segsRef.current.filter((s) => !s.notes?.[code] && s.status !== 'pending').slice(-30);
     if (aiRef.current === false || !todo.length) return;
     todo.forEach((s) => { patch(s.id, { status: 'pending' }); queue.current.push({ id: s.id, text: s.text, to: [code] }); });
     flush();
@@ -304,7 +326,7 @@ export default function Room({ query, nav }) {
     stopSpeaking();
   }
   function markLatest() {
-    const last = [...segsRef.current].reverse().find((s) => !s.unclear);
+    const last = [...segsRef.current].reverse().find(Boolean);
     if (last) patch(last.id, { marked: true });
     return last;
   }
@@ -364,7 +386,7 @@ export default function Room({ query, nav }) {
     try { recap = await post('/api/recap', { segments: segs, to: targetsRef.current }); } catch {}
     const l = {
       id: lessonId.current, course: touring ? 'Guided class' : 'My classes', title: recap?.title || 'Class',
-      date: new Date().toISOString().slice(0, 10), mode, from: speakerRef.current.code, to: targetsRef.current, segments: segs, recap, quiz: null,
+      date: new Date().toISOString().slice(0, 10), mode, from: speakerRef.current.code, to: targetsRef.current, segments: segs.map((x) => { const g = segsRef.current.find((y) => y.id === x.id)?.diagram; return g && g.type && g.type !== 'none' ? { ...x, diagram: g } : x; }), recap, quiz: null,
       doubts: doubts.filter((d) => d.phase === 'done' && d.answer?.via !== 'command').map((d) => ({ q: d.q, answer: { text: d.answer.text, found: d.answer.found, general: d.answer.general, citations: d.answer.citations || [] } })),
     };
     saveLesson(l);
@@ -380,19 +402,16 @@ export default function Room({ query, nav }) {
   }
 
   const formulas = formulaBoard(segments);
-  const terms = [...new Set(segments.filter((s) => !s.unclear).flatMap((s) => s.terms || []))];
-  const importantCount = segments.filter((s) => (s.notice && !s.unclear) || s.marked).length;
-  const recent = segments.slice(-6);
-  const unclearRate = recent.length ? recent.filter((s) => s.unclear).length / recent.length : 0;
-  const hearing = !recent.length ? null : unclearRate > 0.34 ? 'poor' : unclearRate > 0 ? 'fair' : 'good';
+  const terms = [...new Set(segments.flatMap((s) => s.terms || []))];
+  const importantCount = segments.filter((s) => s.notice || s.marked).length;
   const held = phase === 'paused';
   const statusText = phase === 'ready' ? 'Not started' : held ? 'Mic off' : engine === 'whisper' && busy ? 'Mic on · transcribing' : 'Mic on · listening';
   const tabs = [
-    ['doubts', 'Ask a doubt', 'hand', doubts.length],
+    ['doubts', 'Ask', 'hand', doubts.length],
+    ['book', 'Book', 'book', segments.filter((x) => x.book?.match).length + bookAsked],
     ['formulas', 'Formulas', 'sparkle', formulas.length],
-    ['terms', 'Key terms', 'book', terms.length],
-    ['important', 'Important', 'check', importantCount],
-    ['book', 'Ask book', 'book', bookAsked],
+    ['terms', 'Terms', 'search', terms.length],
+    ['important', 'Notes', 'check', importantCount],
   ];
   const explore = [
     { label: 'Tap “I’m lost” on a line', done: segments.some((s) => s.simpler) },
@@ -425,7 +444,6 @@ export default function Room({ query, nav }) {
             </div>
           )}
         </div>
-        {hearing && <span className={'hear ' + hearing} title="How clearly the class is being heard. Poor? Move closer to the teacher or away from fans and chatter.">Hearing: {hearing === 'good' ? 'Good' : hearing === 'fair' ? 'Fair' : 'Poor'}</span>}
         <div className={'pill st-' + (error ? 'error' : phase)} role="status" aria-live="polite">
           <span className="dot" />
           {phase === 'live' && <span className="lvl" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} style={{ height: 4 + Math.min(14, level * 120 * (1 + i * 0.4)) }} />)}</span>}
@@ -535,7 +553,7 @@ export default function Room({ query, nav }) {
                 {targets.map((l) => <span key={l}>{targetOf(l).label}{targetOf(l).status === 'beta' ? <em className="beta">beta</em> : null}</span>)}
               </div>
               <div className="list" ref={listRef} onScroll={(e) => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
-                {segments.map((s) => <Row key={s.id} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} />)}
+                {segments.map((s) => <Row key={s.id} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} onFind={findInBook} bookReady={bookReady} onDraw={drawFor} aiReady={ai !== false} />)}
                 {!segments.length && <p className="empty-note">Start talking. Finished sentences appear here with their translation.</p>}
               </div>
               <div className={'interim' + (held ? ' paused' : '')} aria-live="off">
@@ -557,10 +575,10 @@ export default function Room({ query, nav }) {
             ))}
           </div>
           {tab === 'doubts' && <DoubtPanel live={phase === 'live'} held={held} onHold={hold} onResume={resume} doubts={doubts} onAsk={ask} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onJump={jump} lang={mine} canHold={phase !== 'ready'} guidedChip={step?.id === 'explore'} />}
-          {tab === 'formulas' && <FormulaBoard formulas={formulas} lang={mine} onJump={jump} onAsk={(q) => ask(q)} />}
+          {tab === 'formulas' && <FormulaBoard formulas={formulas} segments={segments} lang={mine} onJump={jump} onAsk={(q) => ask(q)} />}
           {tab === 'terms' && <TermsPanel terms={terms} lang={mine} onOpen={() => setTermOpened(true)} />}
           {tab === 'important' && <ImportantPanel segments={segments} lang={mine} onJump={jump} onUnmark={toggleMark} />}
-          {tab === 'book' && <BookPanel lang={mine} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onAsked={() => { if (phaseRef.current === 'live') hold(); setBookAsked((n) => n + 1); }} />}
+          {tab === 'book' && <><LookupList segments={segments} onJump={jump} /><BookPanel compact lang={mine} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onAsked={() => { if (phaseRef.current === 'live') hold(); setBookAsked((n) => n + 1); }} /></>}
         </aside>
       </div>
 

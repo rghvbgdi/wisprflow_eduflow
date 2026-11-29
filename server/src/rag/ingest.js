@@ -8,12 +8,12 @@ import { Chroma } from '@langchain/community/vectorstores/chroma';
 import { ChromaClient } from 'chromadb';
 import { config } from './config.js';
 import { getEmbeddings } from './embeddings.js';
-import { cleanPageText, assignChapters, parseToc, detectOffset, printedPage } from './pages.js';
+import { cleanPageText, assignChapters, parseToc, detectOffset, printedPage, findSections } from './pages.js';
 
 export const fingerprint = (file) => {
   const h = crypto.createHash('sha1');
   h.update(fs.readFileSync(file));
-  h.update(`|${config().chunkSize}|${config().chunkOverlap}|${config().embeddingModel}`);
+  h.update(`|sections-v1|${config().chunkSize}|${config().chunkOverlap}|${config().embeddingModel}`);
   return h.digest('hex').slice(0, 16);
 };
 
@@ -32,12 +32,23 @@ export async function loadChunks() {
   const body = assignChapters(pages, toc, offset);
   const splitter = new RecursiveCharacterTextSplitter({ chunkSize: c.chunkSize, chunkOverlap: c.chunkOverlap });
   const chunks = [];
+  let carry = null; // the section a page continues from the previous page (reset at each new chapter)
+  let carryChapter = -1;
   for (const p of body) {
+    if (p.chapter.number !== carryChapter) { carry = null; carryChapter = p.chapter.number; }
+    const heads = findSections(p.text, p.chapter.number);
     const parts = await splitter.splitText(p.text);
+    let from = 0;
     parts.forEach((text, i) => {
+      const at = p.text.indexOf(text.slice(0, 60), Math.max(0, from - 200));
+      if (at >= 0) from = at;
+      // the section in force where this passage starts (or begins within its first lines)
+      const here = [...heads].filter((h) => h.off <= (at < 0 ? 0 : at) + 160).pop();
+      const sec = here || carry;
       if (text.trim().length < 60) return;
-      chunks.push({ id: `p${p.page}-${i}`, pageContent: text, metadata: { page: p.page, printedPage: printedPage(p.page, offset) ?? 0, chapterNumber: p.chapter.number, chapter: p.chapter.title, book: 'class9-science' } });
+      chunks.push({ id: `p${p.page}-${i}`, pageContent: text, metadata: { page: p.page, printedPage: printedPage(p.page, offset) ?? 0, chapterNumber: p.chapter.number, chapter: p.chapter.title, section: sec ? sec.title : '', sectionNumber: sec ? sec.num : '', book: 'class9-science' } });
     });
+    if (heads.length) carry = heads[heads.length - 1];
   }
   return { chunks, pages: body.length, toc, offset };
 }

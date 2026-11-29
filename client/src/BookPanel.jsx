@@ -3,13 +3,14 @@ import Icon from './Icon.jsx';
 import { get, post, url } from './api.js';
 import { speak } from './engine.js';
 import HoldMic from './HoldMic.jsx';
+import SourceViewer, { Highlighted } from './SourceViewer.jsx';
+import WebConsent from './WebConsent.jsx';
 
 const SUGGEST = {
   en: ['What is the difference between speed and velocity?', 'State Newton’s third law of motion', 'What is photosynthesis?', 'Why does ice float on water?'],
   hi: ['चाल और वेग में क्या अंतर है?', 'न्यूटन का तीसरा नियम क्या है?', 'प्रकाश संश्लेषण क्या है?', 'बर्फ पानी पर क्यों तैरती है?'],
 };
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
-const pageLabel = (c) => `Ch ${c.chapterNumber} · ${c.chapter} · p. ${c.printedPage || c.page}`;
 
 /** Student-side RAG: ask the bundled Class 9 Science textbook; if it isn't there, offer a web search (with permission). */
 export default function BookPanel({ lang, rec, whisperLang, beforeVoice, onAsked, compact }) {
@@ -65,13 +66,13 @@ export default function BookPanel({ lang, rec, whisperLang, beforeVoice, onAsked
 
   return (
     <div className={'panel-body book' + (compact ? ' compact' : '')} data-tour="book">
-      <div className="book-head">
+      {!compact && <div className="book-head">
         <span className="b-ic"><Icon name="book" size={20} /></span>
         <div>
           <b>Ask your textbook</b>
           <span className="hint">NCERT Science, Class IX{ready ? ` · ${status.chunks} passages indexed` : ''}</span>
         </div>
-      </div>
+      </div>}
       {!compact && <p className="panel-intro">Ask any question from the book, by voice or text. Answers come <b>from the book</b> with chapter and page. If it isn’t in the book, I’ll ask before searching the web.</p>}
 
       {status && status.status !== 'ready' && (
@@ -102,18 +103,28 @@ export default function BookPanel({ lang, rec, whisperLang, beforeVoice, onAsked
   );
 }
 
-function Cites({ cites }) {
+/** One place in the book: chapter, section, page and the passage itself, with a link to open the page. */
+function SourceCard({ c, first }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="d-src">
-      <span className="lbl">In your book</span>
-      {cites.map((c) => (
-        <a key={c.n + '-' + c.page} className="cite-link" href={url(c.url)} target="_blank" rel="noreferrer" title={c.snippet}>
-          <Icon name="book" size={11} /> {pageLabel(c)} <Icon name="arrow" size={10} />
-        </a>
-      ))}
-    </div>
+    <>
+      <button className={'src-card' + (first ? ' first' : '')} onClick={() => setOpen(true)} title="Look inside the book at this page">
+        <span className="sc-path">
+          <span className="sc-ch"><Icon name="book" size={12} /> Chapter {c.chapterNumber} · {c.chapter}</span>
+          {c.section && <span className="sc-sec">Section {c.sectionNumber} · {c.section}</span>}
+        </span>
+        <span className="sc-pg"><em>Page</em>{c.printedPage || c.page}</span>
+        <span className="sc-quote"><Highlighted text={c.passage || c.snippet} find={c.snippet} /></span>
+        {c.figures?.length > 0 && <span className="sc-figs">{c.figures.map((f) => <span key={f.label} className="fig-chip">▣ {f.label}</span>)}</span>}
+        <span className="sc-open"><Icon name="book" size={12} /> See the full page{c.figures?.length ? ' and diagrams' : ''} <Icon name="arrow" size={11} /></span>
+      </button>
+      {open && <SourceViewer cite={c} onClose={() => setOpen(false)} />}
+    </>
   );
 }
+const Sources = ({ cites, label = 'Where this is in your book' }) => (
+  <div className="src-list"><span className="lbl">{label}</span>{cites.map((c, i) => <SourceCard key={c.n + '-' + c.page} c={c} first={i === 0} />)}</div>
+);
 
 function BookCard({ item, lang, onWeb, onDecline }) {
   if (item.phase === 'processing')
@@ -121,62 +132,28 @@ function BookCard({ item, lang, onWeb, onDecline }) {
   if (item.phase === 'error')
     return <div className="doubt warn"><div className="d-head"><span className="d-tag warn">Couldn’t answer</span><span className="q">“{item.q}”</span></div><p className="a-text">{item.err}</p></div>;
   const r = item.r;
-  const src = r.citations?.[0];
 
   if (r.inBook) {
     return (
       <div className="doubt ok" data-tour="book-answer">
         <div className="d-head"><span className="d-tag ok">From your book</span><span className="q">“{item.q}”</span></div>
         {r.text ? <p className="a-text">{r.text}</p> : <p className="a-text muted">{r.note}</p>}
-        {r.text && src && <blockquote className="source"><span className="lbl">{pageLabel(src)}</span>{src.snippet}</blockquote>}
-        {!r.text && r.citations?.map((c) => <blockquote key={c.n} className="source"><span className="lbl">{pageLabel(c)}</span>{c.snippet}</blockquote>)}
-        <Cites cites={r.citations || []} />
         {r.text && <button className="mini listen" onClick={() => speak(r.text, lang)} aria-label="Read this answer aloud"><Icon name="volume" size={13} /> Listen</button>}
+        <Sources cites={r.citations || []} label={r.text ? 'Where this is in your book' : 'Most relevant passages'} />
         {r.rewrote && <span className="hint">Searched the book for: “{r.query}”</span>}
       </div>
     );
   }
 
-  const w = item.web;
   return (
     <div className="doubt gen" data-tour="book-answer">
       <div className="d-head"><span className="d-tag warn">Not in your book</span><span className="q">“{item.q}”</span></div>
       <p className="a-text">{r.notInBook}</p>
       {r.closest?.length > 0 && (
-        <div className="d-src"><span className="lbl">Closest in the book</span>{r.closest.map((c) => <a key={c.n} className="cite-link" href={url(c.url)} target="_blank" rel="noreferrer" title={c.snippet}><Icon name="book" size={11} /> {pageLabel(c)} <Icon name="arrow" size={10} /></a>)}</div>
+        <Sources cites={r.closest} label="Closest in the book" />
       )}
 
-      {!w && !item.declined && (
-        <div className="consent" role="group" aria-label="Search the web?">
-          <p><Icon name="globe" size={15} /> <b>Want me to search the web for this?</b> Results won’t be from your textbook.</p>
-          <div className="row">
-            {r.web
-              ? <button className="btn primary sm" onClick={() => onWeb(item)}><Icon name="search" size={14} /> Yes, search the web</button>
-              : <a className="btn primary sm" href={r.searchLink} target="_blank" rel="noreferrer"><Icon name="search" size={14} /> Yes, open a web search</a>}
-            <button className="btn sm" onClick={() => onDecline(item)}>No, thanks</button>
-          </div>
-          {!r.web && <p className="hint">Built-in web search needs a TAVILY_API_KEY on the server, so this opens a normal search in a new tab instead.</p>}
-        </div>
-      )}
-      {item.declined && !w && <p className="hint">OK, I won’t search the web. You can ask your teacher, or rephrase the question.</p>}
-
-      {w?.phase === 'processing' && <div className="web-proc"><div className="dots"><i /><i /><i /></div> Searching the web…</div>}
-      {w?.phase === 'error' && (
-        <div className="web-res"><p className="warnline">{w.message}</p>{w.searchLink && <a className="btn sm" href={w.searchLink} target="_blank" rel="noreferrer"><Icon name="search" size={14} /> Open a web search</a>}</div>
-      )}
-      {w?.phase === 'done' && (
-        <div className="web-res">
-          <span className="d-tag gen">From the web, not your textbook</span>
-          {w.text ? <p className="a-text">{w.text}</p> : <p className="a-text muted">{w.note || 'Here are the top web results.'}</p>}
-          <div className="web-src">
-            <span className="lbl">Sources, tap to open</span>
-            {w.sources?.slice(0, 4).map((s) => (
-              <a key={s.url} className="web-link" href={s.url} target="_blank" rel="noreferrer"><b>{s.title || host(s.url)}</b><span>{host(s.url)}</span><Icon name="arrow" size={13} /></a>
-            ))}
-          </div>
-          {w.text && <button className="mini listen" onClick={() => speak(w.text, lang)} aria-label="Read this answer aloud"><Icon name="volume" size={13} /> Listen</button>}
-        </div>
-      )}
+      <WebConsent question={item.q} lang={lang} />
     </div>
   );
 }

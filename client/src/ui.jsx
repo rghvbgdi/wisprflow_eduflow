@@ -2,6 +2,8 @@ import Icon from './Icon.jsx';
 import { speak } from './engine.js';
 import { targetOf } from './langs.js';
 import { NOTICE_LABEL } from './formula.js';
+import { LineBook } from './BookFollow.jsx';
+import { LineDiagram } from './Diagram.jsx';
 
 export const mmss = (s) => `${String(Math.floor((s || 0) / 60)).padStart(2, '0')}:${String(Math.floor(s || 0) % 60).padStart(2, '0')}`;
 
@@ -28,9 +30,8 @@ export function Said({ text = '', terms = [] }) {
 }
 
 /* One sentence of the class: time | what was said | one column per chosen language. */
-export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash }) {
+export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash, onFind, bookReady, onDraw, aiReady }) {
   const cell = (l) => {
-    if (seg.unclear) return <p className="muted small"><Icon name="alert" size={13} /> Audio unclear, so it was not translated (no guessing).</p>;
     if (seg.status === 'pending') return <p className="shimmer">Translating…</p>;
     if (seg.status === 'nokey') return <p className="muted small">Translation needs the AI key (not set on this server).</p>;
     if (seg.status === 'error') return <p className="muted small">Couldn’t translate. <button className="link" onClick={() => onRetry(seg)}>Try again</button></p>;
@@ -39,10 +40,9 @@ export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash }) {
   };
   const mine = targets[0];
   return (
-    <article id={'seg-' + seg.id} className={'seg-row' + (seg.unclear ? ' unclear' : '') + (flash ? ' flash' : '') + (seg.marked ? ' marked' : '')} style={{ '--n': targets.length }}>
+    <article id={'seg-' + seg.id} className={'seg-row' + (flash ? ' flash' : '') + (seg.marked ? ' marked' : '')} style={{ '--n': targets.length }}>
       <div className="r-time">{mmss(seg.t)}{seg.marked && <span className="star-on" title="Marked important">★</span>}</div>
       <div className="r-said">
-        {seg.unclear && <span className="flag-unclear"><Icon name="alert" size={12} /> Unclear audio</span>}
         {seg.notice && <span className={'flag-notice ' + seg.notice.type}><Icon name="book" size={11} /> {NOTICE_LABEL[seg.notice.type] || 'Note'}</span>}
         {seg.formula && <span className={'flag-formula ' + seg.formula.type}>∑ {seg.formula.type === 'example' ? 'Worked example' : seg.formula.type === 'rearranged' ? 'Formula rearranged' : seg.formula.type === 'unit' ? 'Units' : 'Formula'} · <code>{seg.formula.expr}</code></span>}
         <p lang="hi"><Said text={seg.text} terms={seg.terms} /></p>
@@ -52,9 +52,10 @@ export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash }) {
       <div className="r-actions">
         {onMark && <button className={'mini' + (seg.marked ? ' on' : '')} onClick={() => onMark(seg.id)} title="Mark as important for revision">{seg.marked ? '★ Marked' : '☆ Mark'}</button>}
         {audio && <button className="mini" onClick={() => new Audio(audio).play().catch(() => {})} title="Replay what was heard"><Icon name="rewind" size={13} /> Replay audio</button>}
-        {!seg.unclear && seg.notes?.[mine] && <button className="mini" onClick={() => speak(seg.notes[mine], mine)} title="Read the translation aloud"><Icon name="volume" size={13} /> Listen</button>}
-        {!seg.unclear && seg.status === 'done' && onLost && <button className="mini" onClick={() => onLost(seg)} title="Explain this in simpler words"><Icon name="hand" size={13} /> I’m lost</button>}
+        {seg.notes?.[mine] && <button className="mini" onClick={() => speak(seg.notes[mine], mine)} title="Read the translation aloud"><Icon name="volume" size={13} /> Listen</button>}
+        {seg.status === 'done' && onLost && <button className="mini" onClick={() => onLost(seg)} title="Explain this in simpler words"><Icon name="hand" size={13} /> I’m lost</button>}
       </div>
+      {(onFind || seg.diagram) && <div className="line-tools">{onFind && <LineBook seg={seg} onFind={onFind} ready={bookReady} lang={mine} />}<LineDiagram seg={seg} onDraw={onDraw} ready={aiReady} time={mmss(seg.t)} /></div>}
       {seg.simpler && <div className="simpler"><span className="lbl">Simpler · {targetOf(mine).name}</span><p lang={mine}>{seg.simpler}</p></div>}
     </article>
   );

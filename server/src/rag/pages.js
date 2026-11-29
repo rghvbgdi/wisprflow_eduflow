@@ -64,3 +64,19 @@ export function assignChapters(pages, toc, offset) {
 }
 
 export const printedPage = (pdfPage, offset) => (offset == null ? null : pdfPage - offset);
+
+/** Section headings inside one chapter's page text, e.g. "9.2First Law of Motion" or "1.3.1THE SOLID STATE". */
+export function findSections(text, chapterNumber) {
+  const out = [];
+  const re = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{1,2}))?\s*([A-Za-z][^\n]{2,80})$/gm;
+  let m;
+  while ((m = re.exec(String(text || '')))) {
+    if (Number(m[1]) !== chapterNumber) continue;
+    const title = m[4].trim();
+    if (/^[a-z]/.test(title) || /[.;:,]$/.test(title)) continue; // a sentence that happens to start with a number
+    const letters = title.replace(/[^A-Za-z]/g, '');
+    const nice = letters && letters === letters.toUpperCase() ? titleCase(title) : title;
+    out.push({ off: m.index, num: `${m[1]}.${m[2]}${m[3] ? '.' + m[3] : ''}`, depth: m[3] ? 3 : 2, title: nice });
+  }
+  return out;
+}

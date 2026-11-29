@@ -14,7 +14,7 @@ export function formulaBoard(segments) {
   const fams = new Map();
   for (const s of segments) {
     const f = s.formula;
-    if (!f || s.unclear) continue;
+    if (!f) continue;
     const key = String(f.name || f.expr).toLowerCase();
     if (!fams.has(key)) fams.set(key, { key, name: f.name || f.expr, expr: null, vars: [], uses: [] });
     const fam = fams.get(key);

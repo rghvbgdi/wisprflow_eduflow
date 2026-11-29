@@ -1,7 +1,7 @@
 // Capture engine.
 //  - "browser": the browser's live speech recognition. Words appear while the teacher is still speaking.
 //  - "whisper": short audio windows sent to Whisper. Used for online-class tab audio, or browsers without live recognition.
-// Each finished sentence also keeps a short audio clip (in memory only) so an unclear passage can be replayed.
+// Each finished sentence also keeps a short audio clip (in memory only) so a line can be replayed.
 import { url } from './api.js';
 
 const SR = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
@@ -173,7 +173,7 @@ export class LiveCapture {
         let text = sg.text;
         const continues = i === 0 && this.last && Date.now() - this.last.at < 12000 && this.last.text.split(/\s+/).length < 40 &&
           (/^[a-z\u0900-\u097F]/.test(text) || words <= 2 || !/[.?!।]$/.test(this.last.text));
-        if (continues && !sg.unclear) {
+        if (continues) {
           // join only up to the first sentence end; whatever follows starts a new sentence
           const m = text.match(/^(.+?[.?!।])\s+(\S.*)$/);
           const head = m ? m[1] : text;
@@ -185,7 +185,7 @@ export class LiveCapture {
         }
         const id = nextId();
         this.last = { id, text, at: Date.now() };
-        this.onFinal?.({ id, text, conf: sg.conf, t: t0 + (sg.start || 0), unclear: sg.unclear });
+        this.onFinal?.({ id, text, t: t0 + (sg.start || 0) });
         this.onAudio?.(id, blob);
       });
     } catch {

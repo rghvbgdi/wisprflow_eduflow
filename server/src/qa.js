@@ -11,7 +11,7 @@ const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, 'एक
 
 const note = (seg, lang) => seg.notes?.[lang] || seg.notes?.en || seg.text;
 const simple = (seg, lang) => seg.simple?.[lang] || note(seg, lang);
-const cite = (seg) => ({ segId: seg.id, t: seg.t, time: fmt(seg.t), snippet: clip(seg.text, 90), unclear: !!seg.unclear });
+const cite = (seg) => ({ segId: seg.id, t: seg.t, time: fmt(seg.t), snippet: clip(seg.text, 90) });
 
 function nowOf(segments, nowT) {
   if (typeof nowT === 'number') return nowT;
@@ -58,7 +58,6 @@ export function scoreSegments(question, segments) {
       for (const w of qSet) if (segTok[i].has(w)) score += 1 + 1 / (1 + (df.get(w) || 1));
       if (ord && wantsStep && s.stepNo === ord) score += 4;
       else if (ord && wantsExample && s.exampleNo === ord && s.kind === 'example') score += 3;
-      if (s.unclear) score *= 0.3;
       return { seg: s, score };
     })
     .sort((a, b) => b.score - a.score);
@@ -70,7 +69,6 @@ const T = {
     empty: 'Nothing has been said in this lesson yet, so there is nothing to look up.',
     missedHead: (a, b) => `Here is what happened between ${a} and ${b}:`,
     missedNone: (a, b) => `I found no teaching between ${a} and ${b}.`,
-    unclearNote: (tm) => `One passage at ${tm} was unclear in the audio, so I did not guess what was said.`,
     speakMissed: (first, n, m) => `In the last ${m} minutes: ${first}${n > 1 ? ` And ${n - 1} more points. Tap a time to check.` : ' Tap the time to check.'}`,
     found: (tm, sn) => `The teacher covered this at ${tm}: "${sn}"`,
     speakFound: (tm) => `I've marked that section at ${tm}.`,
@@ -83,13 +81,11 @@ const T = {
     exampleNone: "I couldn't find an example in this lesson yet.",
     exampleHead: (tm, lang) => `Simple ${lang === 'hi' ? 'Hindi' : 'English'} version of the example from ${tm}:`,
     speakExample: (tm) => `Here is the example in simple words. It starts at ${tm}.`,
-    unclearOnly: 'That passage was unclear in the audio, so I cannot explain it reliably.',
   },
   hi: {
     empty: 'इस lesson में अभी तक कुछ बोला नहीं गया है, इसलिए खोजने को कुछ नहीं है।',
     missedHead: (a, b) => `${a} से ${b} के बीच यह हुआ:`,
     missedNone: (a, b) => `${a} से ${b} के बीच मुझे कोई पढ़ाई नहीं मिली।`,
-    unclearNote: (tm) => `${tm} पर एक हिस्सा आवाज़ में साफ़ नहीं था, इसलिए मैंने अंदाज़ा नहीं लगाया।`,
     speakMissed: (first, n, m) => `पिछले ${m} मिनट में: ${first}${n > 1 ? ` और ${n - 1} बिंदु। समय पर टैप करके जाँचें।` : ' समय पर टैप करके जाँचें।'}`,
     found: (tm, sn) => `शिक्षक ने यह ${tm} पर समझाया: "${sn}"`,
     speakFound: (tm) => `मैंने वह हिस्सा ${tm} पर चिह्नित कर दिया है।`,
@@ -102,7 +98,6 @@ const T = {
     exampleNone: 'इस lesson में मुझे अभी कोई example नहीं मिला।',
     exampleHead: (tm, lang) => `${tm} वाले example का आसान ${lang === 'hi' ? 'हिंदी' : 'English'} रूप:`,
     speakExample: (tm) => `यह example आसान शब्दों में है। यह ${tm} से शुरू होता है।`,
-    unclearOnly: 'वह हिस्सा आवाज़ में साफ़ नहीं था, इसलिए मैं उसे भरोसे से नहीं समझा सकता।',
   },
 };
 
@@ -118,24 +113,22 @@ function ruleAnswer({ question, segments, lang, nowT }) {
     const from = Math.max(0, now - intent.minutes * 60);
     const win = visible.filter((s) => s.t >= from);
     if (!win.length) return { found: false, text: t.missedNone(fmt(from), fmt(now)), speak: t.missedNone(fmt(from), fmt(now)), citations: [], via: 'rules' };
-    const good = win.filter((s) => !s.unclear);
-    const unclear = win.filter((s) => s.unclear);
+    const good = win;
     const pts = good.map((s) => `• [${fmt(s.t)}] ${clip(note(s, lang), 110)}`);
     let text = `${t.missedHead(fmt(from), fmt(now))}\n${pts.join('\n')}`;
-    if (unclear.length) text += `\n⚠ ${t.unclearNote(fmt(unclear[0].t))}`;
     const speak = t.speakMissed(clip(note(good[0] || win[0], lang), 80), good.length, intent.minutes);
     return { found: true, text, speak, citations: win.map(cite), via: 'rules' };
   }
 
   if (intent.type === 'recap') {
-    const picks = visible.filter((s) => ['formula', 'example', 'step', 'concept'].includes(s.kind) && !s.unclear).slice(-4);
+    const picks = visible.filter((s) => ['formula', 'example', 'step', 'concept'].includes(s.kind)).slice(-4);
     const text = `${t.recapHead}\n` + picks.map((s) => `• [${fmt(s.t)}] ${clip(note(s, lang), 110)}`).join('\n');
     return { found: true, text, speak: t.recapHead + ' ' + clip(note(picks[picks.length - 1], lang), 90), citations: picks.map(cite), via: 'rules' };
   }
 
   if (intent.type === 'simplify_example') {
     const outLang = intent.outLang || lang;
-    const exs = visible.filter((s) => s.exampleNo && !s.unclear);
+    const exs = visible.filter((s) => s.exampleNo);
     if (!exs.length) return { found: false, text: t.exampleNone, speak: t.exampleNone, citations: [], via: 'rules' };
     const last = exs[exs.length - 1].exampleNo;
     const cluster = exs.filter((s) => s.exampleNo === last);
@@ -154,12 +147,11 @@ function ruleAnswer({ question, segments, lang, nowT }) {
   const ranked = scoreSegments(question, visible);
   const top = ranked[0];
   if (top && top.score >= 2) {
-    if (top.seg.unclear) return { found: false, text: t.unclearOnly, speak: t.unclearOnly, citations: [cite(top.seg)], via: 'rules' };
     const seg = top.seg;
     const text = `${t.found(fmt(seg.t), clip(note(seg, lang), 160))}`;
     return { found: true, text, speak: t.speakFound(fmt(seg.t)), citations: [cite(seg)], via: 'rules' };
   }
-  const near = ranked.find((r) => r.score > 0 && !r.seg.unclear);
+  const near = ranked.find((r) => r.score > 0);
   if (near) {
     const text = t.notFound(fmt(near.seg.t), clip(note(near.seg, lang), 140));
     return { found: false, text, speak: t.speakNotFound(fmt(near.seg.t)), citations: [cite(near.seg)], closest: true, via: 'rules' };
@@ -171,7 +163,6 @@ function ruleAnswer({ question, segments, lang, nowT }) {
 const SYSTEM = `You are a classroom companion for Indian learners. You answer questions about ONE lesson transcript.
 STRICT RULES:
 - Use ONLY the transcript provided. Never add lesson facts from your own knowledge. If the transcript does not contain the answer, set "found": false and do not guess.
-- Segments with "unclear": true were not heard reliably. Never treat their text as fact; say the audio was unclear.
 - Answer in the language given by "language" (a code: en = English, hi = simple Hindi in Devanagari, mr = Marathi, bn = Bengali, ta = Tamil, te = Telugu, gu = Gujarati, kn = Kannada, ml = Malayalam, pa = Punjabi). Keep technical terms, formulas, numbers, units and names exactly as in the transcript.
 - "answer": at most 3 short sentences, or (when the task asks for a summary or steps) up to 5 short lines, each starting with the time in square brackets, e.g. "[03:06] ...". "speak": at most 2 short natural spoken sentences, in the SAME language as "answer", that mention the timestamp (mm:ss) of the key section.
 - "citations": array of segment ids from the transcript that support the answer.
@@ -189,7 +180,7 @@ async function llmAnswer({ question, segments, lang, nowT, focus, instruction })
     pool = visible.filter((s) => keep.has(s.id));
   }
   if (focus) pool = focus;
-  const transcript = pool.map((s) => ({ id: s.id, time: fmt(s.t), unclear: !!s.unclear, text: clip(s.text, 240), ...(s.notes?.[lang] && !s.unclear ? { [lang + '_note']: clip(s.notes[lang], 200) } : {}) }));
+  const transcript = pool.map((s) => ({ id: s.id, time: fmt(s.t), text: clip(s.text, 240), ...(s.notes?.[lang] ? { [lang + '_note']: clip(s.notes[lang], 200) } : {}) }));
   const out = await chatJSON(SYSTEM, { language: lang, current_lesson_time: fmt(now), question, ...(instruction ? { task: instruction } : {}), transcript });
   const byId = new Map(visible.map((s) => [s.id, s]));
   const cits = (Array.isArray(out.citations) ? out.citations : []).map((id) => byId.get(id)).filter(Boolean);
@@ -214,11 +205,11 @@ export async function answer({ question, segments, lang = 'en', nowT, cacheKey, 
     let instruction = 'Summarise for the student what the teacher has taught so far.';
     if (intent.type === 'missed') {
       focus = visible.filter((s) => s.t >= now - intent.minutes * 60);
-      instruction = `Summarise for the student what the teacher taught in this part (the last ${intent.minutes} minutes). Mention any unclear part without guessing it.`;
+      instruction = `Summarise for the student what the teacher taught in this part (the last ${intent.minutes} minutes).`;
     } else if (intent.type === 'simplify_example') {
-      const ex = visible.filter((s) => (s.exampleNo || s.formula?.type === 'example' || s.formula?.type === 'rearranged') && !s.unclear);
+      const ex = visible.filter((s) => (s.exampleNo || s.formula?.type === 'example' || s.formula?.type === 'rearranged'));
       const last = ex[ex.length - 1];
-      focus = last ? visible.filter((s) => (last.exampleNo ? s.exampleNo === last.exampleNo : Math.abs(s.t - last.t) <= 60) && !s.unclear) : visible.slice(-6);
+      focus = last ? visible.filter((s) => (last.exampleNo ? s.exampleNo === last.exampleNo : Math.abs(s.t - last.t) <= 60)) : visible.slice(-6);
       instruction = `Explain this worked example step by step in very simple ${intent.outLang === 'hi' ? 'Hindi' : intent.outLang === 'en' ? 'English' : 'words'}, using only what the teacher said.`;
     }
     if (focus.length) {
@@ -242,7 +233,7 @@ export async function answer({ question, segments, lang = 'en', nowT, cacheKey, 
     else if (general) {
       // Not taught in this class: give a clearly-labelled general explanation, plus the closest passage if any.
       const near = segments.length ? ruleAnswer({ question, segments, lang, nowT }) : { citations: [] };
-      const t = await tutor({ question, lang, context: segments.filter((s) => !s.unclear).map((s) => s.text) });
+      const t = await tutor({ question, lang, context: segments.map((s) => s.text) });
       val = { found: false, general: true, text: t.text, speak: t.speak, citations: near.closest ? near.citations : [], via: 'tutor', model: t.model };
     } else {
       val = { ...ruleAnswer({ question, segments, lang, nowT }), via: 'llm+rules', note: 'The AI found nothing in the transcript; showing the closest passage.' };

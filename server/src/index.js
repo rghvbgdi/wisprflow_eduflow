@@ -8,9 +8,10 @@ import { hasKey, models, transcribe } from './groq.js';
 import { answer } from './qa.js';
 import { translateBatch, defineTerm, simplify, recap, quiz } from './ai.js';
 import { isJunk, echoesPrompt } from './stt-filter.js';
-import { initBook, bookStatus, askBook } from './rag/book.js';
-import { answerFromWeb, webAvailable, googleLink } from './rag/web.js';
+import { initBook, bookStatus, askBook, locateInBook, bookPage } from './rag/book.js';
+import { answerFromWeb, webAvailable, googleLink, warmUpWebSearch } from './rag/web.js';
 import { config as ragConfig } from './rag/config.js';
+import { makeDiagram } from './diagram.js';
 import { seedLessons, GLOSSARY, SAMPLE_QUIZ } from './seed.js';
 
 const app = express();
@@ -67,7 +68,7 @@ app.post('/api/stt', express.raw({ type: () => true, limit: '15mb' }), wrap(asyn
       const lp = sg.avg_logprob ?? -0.3;
       const ns = sg.no_speech_prob ?? 0;
       if (!text || ns > 0.85 || isJunk(text, lp, ns) || echoesPrompt(text, prompt)) continue; // silence/noise: never invent text
-      segments.push({ text, start: sg.start || 0, end: sg.end || 0, conf: Number(Math.max(0.05, Math.min(0.99, Math.exp(lp) * (1 - ns))).toFixed(2)), unclear: lp < -0.85 || ns > 0.5 || (sg.compression_ratio ?? 1) > 2.4 });
+      segments.push({ text, start: sg.start || 0, end: sg.end || 0, conf: Number(Math.max(0.05, Math.min(0.99, Math.exp(lp) * (1 - ns))).toFixed(2)) });
     }
     res.json({ segments });
   } catch (e) {
@@ -110,6 +111,14 @@ app.post('/api/quiz', wrap(async (req, res) => {
   catch (e) { console.warn('[ai] quiz failed:', e.status || e.message); res.status(502).json({ error: 'AI_UNAVAILABLE' }); }
 }));
 
+app.post('/api/diagram', wrap(async (req, res) => {
+  if (!hasKey()) return needKey(res);
+  const text = String(req.body?.text || '');
+  if (!text.trim()) return res.status(400).json({ error: 'EMPTY' });
+  try { res.json(await makeDiagram({ text, context: req.body?.context, lang: String(req.body?.lang || 'en') })); }
+  catch (e) { console.warn('[ai] diagram failed:', e.status || e.message); res.status(502).json({ error: 'AI_UNAVAILABLE' }); }
+}));
+
 /* ---------------- Ask the book (RAG over the bundled science textbook) ---------------- */
 app.get('/api/book/status', (_req, res) => res.json({ ...bookStatus(), ai: hasKey(), web: webAvailable() }));
 
@@ -118,6 +127,21 @@ app.get('/api/book/pdf', (_req, res) => {
   if (!f) return res.status(404).json({ error: 'NO_PDF' });
   res.type('application/pdf').sendFile(f); // supports range requests, so #page=N opens quickly
 });
+
+// As the teacher speaks, the client sends each finished sentence here to learn which chapter/section/page it is from.
+app.post('/api/book/locate', wrap(async (req, res) => {
+  const r = await locateInBook({ text: req.body?.text });
+  if (r.error === 'BOOK_NOT_READY') return res.status(503).json(r);
+  res.json(r);
+}));
+
+app.get('/api/book/page/:n', wrap(async (req, res) => {
+  const r = await bookPage(req.params.n);
+  if (r.error === 'BAD_PAGE') return res.status(400).json(r);
+  if (r.error === 'BOOK_NOT_READY') return res.status(503).json(r);
+  if (r.error) return res.status(404).json(r);
+  res.json(r);
+}));
 
 app.post('/api/book/ask', wrap(async (req, res) => {
   const r = await askBook({ question: req.body?.question, lang: String(req.body?.lang || 'en') });
@@ -135,6 +159,7 @@ app.post('/api/book/web', wrap(async (req, res) => {
   try { res.json(await answerFromWeb({ question: q, lang: String(req.body?.lang || 'en') })); }
   catch (e) {
     console.warn('[web] search failed:', e.status || e.message);
+    if (e.code === 'WEB_KEY_INVALID' || e.status === 401) return res.status(502).json({ error: 'WEB_KEY_INVALID', message: 'The Tavily API key was rejected. Check TAVILY_API_KEY in the server’s .env file.', searchLink: googleLink(q) });
     res.status(502).json({ error: 'WEB_FAILED', message: 'Web search is unavailable right now.', searchLink: googleLink(q) });
   }
 }));
@@ -156,4 +181,5 @@ app.use((err, _req, res, _next) => {
 
 const port = Number(process.env.PORT || 4000);
 app.listen(port, '0.0.0.0', () => console.log(`EduFlow API on :${port} (AI key: ${hasKey() ? 'set' : 'not set'}, web search: ${webAvailable() ? 'on' : 'off'})`));
+warmUpWebSearch(); // optional: starts the Tavily MCP server only when TAVILY_API_KEY is set
 initBook(); // index the textbook in the background; the rest of the app never waits for it

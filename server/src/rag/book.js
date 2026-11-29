@@ -12,12 +12,14 @@ import { startChromaIfNeeded } from './chroma-local.js';
 /* ---------------- index lifecycle (non-blocking; never prevents the app from starting) ---------------- */
 const state = { status: 'starting', message: 'Starting…', chunks: 0, pages: 0, progress: 0 };
 let store = null;
+let chromaClient = null;
 export const bookStatus = () => ({ title: BOOK.title, ...state });
 
 export async function initBook() {
   const c = config();
   if (!c.pdfPath) { Object.assign(state, { status: 'error', message: 'The textbook PDF was not found on the server.' }); return; }
   const client = makeClient();
+  chromaClient = client;
   for (let attempt = 0; ; attempt++) {
     try {
       await client.heartbeat();
@@ -105,13 +107,28 @@ export function bestSnippet(text, focus, max = 230) {
   if (out.length > max + 60) out = out.slice(0, max + 60).replace(/\s+\S*$/, '') + '…';
   return (bi > 0 ? '… ' : '') + out + (bi + 1 < sentences.length && !out.endsWith('…') ? ' …' : '');
 }
+/** Figure / table captions mentioned in a passage, e.g. "Fig. 9.6: Only the carom coin at the bottom ..." */
+export function figuresIn(text) {
+  const out = [];
+  const re = /\b(Fig(?:ure)?\.?\s*\d{1,2}\.\d{1,2}(?:\s*\([a-z]\))?)(?::\s*([^\n]{0,140}))?/g;
+  let m;
+  while ((m = re.exec(String(text)))) {
+    const label = m[1].replace(/\s+/g, ' ').replace(/^Fig\b\.?/, 'Fig.').replace(/Fig\.(\d)/, 'Fig. $1');
+    if (!out.some((f) => f.label === label)) out.push({ label, caption: (m[2] || '').trim() });
+  }
+  return out.slice(0, 4);
+}
 const cite = (doc, score, n, focus = '') => ({
   n,
   page: doc.metadata.page,
   printedPage: doc.metadata.printedPage || null,
   chapter: doc.metadata.chapter,
   chapterNumber: doc.metadata.chapterNumber,
+  section: doc.metadata.section || '',
+  sectionNumber: doc.metadata.sectionNumber || '',
   snippet: bestSnippet(doc.pageContent, focus),
+  passage: String(doc.pageContent).replace(/-\n(?=[a-z])/g, '').replace(/\s*\n\s*/g, ' ').trim().slice(0, 1100),
+  figures: figuresIn(doc.pageContent),
   score: Number(score.toFixed(3)),
   url: `/api/book/pdf#page=${doc.metadata.page}`,
 });
@@ -135,9 +152,16 @@ export async function askBook({ question, lang = 'en' }) {
   }
 
   // 2) retrieve from Chroma (cosine similarity)
-  const hits = await store.similaritySearchWithScore(query, c.topK);
-  const ranked = hits.map(([doc, dist]) => ({ doc, sim: 1 - dist })).sort((a, b) => b.sim - a.sim);
-  const best = ranked[0]?.sim ?? 0;
+  const hits = await store.similaritySearchWithScore(query, c.topK + 6);
+  const qt = new Set(toks(query));
+  // semantic similarity stays the score shown to the student; keyword overlap only reorders close candidates
+  const ranked = hits.map(([doc, dist]) => {
+    const sim = 1 - dist;
+    const dt = new Set(toks(doc.pageContent));
+    const overlap = qt.size ? [...qt].filter((w) => dt.has(w)).length / qt.size : 0;
+    return { doc, sim, rank: sim + 0.12 * overlap };
+  }).sort((a, b) => b.rank - a.rank).slice(0, c.topK);
+  const best = Math.max(0, ...ranked.map((r) => r.sim));
   const base = { query, rewrote, bestSimilarity: Number(best.toFixed(3)), ms: 0 };
 
   const uniquePages = (list) => list.filter((c, i, a) => a.findIndex((x) => x.page === c.page) === i);
@@ -172,4 +196,57 @@ export async function askBook({ question, lang = 'en' }) {
     citations: uniquePages(order.map((n) => cite(top[n - 1].doc, top[n - 1].sim, n, query + ' ' + (String(out.answer).match(/[A-Za-z0-9]+/g) || []).join(' ')))).slice(0, 3),
     ms: Date.now() - t0,
   };
+}
+
+/* ---------------- follow the teacher: where in the book is this sentence? (no answer is generated) ---------------- */
+const locCache = new Map();
+const LOCATE_MIN = Number(process.env.RAG_LOCATE_MIN || 0.45);
+export async function locateInBook({ text }) {
+  text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (text.length < 15) return { match: false, reason: 'short' };
+  if (state.status !== 'ready' || !store) return { error: 'BOOK_NOT_READY' };
+  if (locCache.has(text)) return locCache.get(text);
+  let query = text;
+  if (llmAvailable() && looksNonEnglish(text)) {
+    try {
+      const out = await REWRITE.pipe(jsonModel()).pipe(parser).invoke({ question: text });
+      if (out?.query) query = String(out.query).slice(0, 300);
+    } catch (e) { console.warn('[book] locate rewrite failed:', e.message?.slice(0, 100)); }
+  }
+  const hits = await store.similaritySearchWithScore(query, 4);
+  const ranked = hits.map(([doc, dist]) => ({ doc, sim: 1 - dist })).sort((a, b) => b.sim - a.sim);
+  const best = ranked[0];
+  let res;
+  if (!best || best.sim < LOCATE_MIN) res = { match: false, reason: 'not-in-book', score: Number((best?.sim ?? 0).toFixed(3)) };
+  else {
+    const seen = new Set([best.doc.metadata.page]);
+    const also = ranked.slice(1).filter((r) => r.sim >= LOCATE_MIN && !seen.has(r.doc.metadata.page) && seen.add(r.doc.metadata.page)).slice(0, 1).map((r) => cite(r.doc, r.sim, 2, query));
+    res = { match: true, query, ...cite(best.doc, best.sim, 1, query), also };
+  }
+  locCache.set(text, res);
+  if (locCache.size > 300) locCache.delete(locCache.keys().next().value);
+  return res;
+}
+
+/* ---------------- one whole page of the book: its text and figure captions (for the big "look inside" view) ---------------- */
+const pageCache = new Map();
+const joinChunks = (parts) => parts.reduce((acc, next) => {
+  if (!acc) return next;
+  for (let k = Math.min(220, acc.length, next.length); k >= 25; k--) if (acc.endsWith(next.slice(0, k))) return acc + next.slice(k);
+  return acc + '\n' + next;
+}, '');
+export async function bookPage(page) {
+  page = Number(page);
+  if (!Number.isInteger(page) || page < 1) return { error: 'BAD_PAGE' };
+  if (!chromaClient || state.status !== 'ready') return { error: 'BOOK_NOT_READY' };
+  if (pageCache.has(page)) return pageCache.get(page);
+  const col = await chromaClient.getCollection({ name: config().collection, embeddingFunction: null });
+  const r = await col.get({ where: { page }, include: ['documents', 'metadatas'] });
+  const rows = r.ids.map((id, i) => ({ idx: Number(String(id).split('-')[1]) || 0, text: r.documents[i], meta: r.metadatas[i] })).sort((a, b) => a.idx - b.idx);
+  if (!rows.length) return { error: 'NO_TEXT', page };
+  const text = joinChunks(rows.map((x) => x.text)).replace(/-\n(?=[a-z])/g, '').replace(/([^\n.:?!])\n(?=[a-z(])/g, '$1 ');
+  const m = rows[0].meta;
+  const out = { page, printedPage: m.printedPage || null, chapterNumber: m.chapterNumber, chapter: m.chapter, section: m.section || '', sectionNumber: m.sectionNumber || '', text, figures: figuresIn(text) };
+  pageCache.set(page, out);
+  return out;
 }

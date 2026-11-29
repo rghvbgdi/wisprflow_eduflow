@@ -34,7 +34,6 @@ export function searchLessons(query, lessons) {
   const out = [];
   for (const l of lessons) {
     for (const s of l.segments || []) {
-      if (s.unclear) continue;
       const hay = [s.text, ...Object.values(s.notes || {}), ...(s.terms || [])].join(' ').toLowerCase();
       const score = terms.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
       if (score) out.push({ lesson: l, seg: s, score: score / terms.length });
