@@ -48,7 +48,7 @@ export async function transcribe(buffer, mime, { prompt = '', language } = {}) {
 }
 
 /** Chat completion that must return a JSON object. Falls back to a second model on 429/404/5xx. */
-export async function chatJSON(system, user, { temperature = 0.2 } = {}) {
+export async function chatJSON(system, user, { temperature = 0.2, reasoning } = {}) {
   const m = models();
   const chain = [m.chat, ...m.fallbacks].filter((x, i, a) => x && a.indexOf(x) === i);
   let lastErr;
@@ -61,6 +61,7 @@ export async function chatJSON(system, user, { temperature = 0.2 } = {}) {
           model,
           temperature,
           ...modelParams(model), // keep reasoning short so replies stay fast in class
+          ...(reasoning && /gpt-oss/.test(model) ? { reasoning_effort: reasoning } : {}), // more thinking where accuracy matters more than speed
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: system },

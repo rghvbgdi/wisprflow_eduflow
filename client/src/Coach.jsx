@@ -1,0 +1,26 @@
+import { useEffect } from 'react';
+import Icon from './Icon.jsx';
+
+/** Guided walkthrough card. Highlights `target` (a CSS selector) and explains one feature at a time. */
+export default function Coach({ step, index, total, onNext, onSkip }) {
+  useEffect(() => {
+    if (!step?.target) return undefined;
+    let el = null;
+    const t = setTimeout(() => {
+      el = document.querySelector(step.target);
+      if (el) { el.classList.add('tour-focus'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }, 120);
+    return () => { clearTimeout(t); el?.classList.remove('tour-focus'); };
+  }, [step?.target, index]);
+  if (!step) return null;
+  return (
+    <div className={'coach' + (step.center ? ' center' : '')} role="dialog" aria-live="polite" aria-label="Guided demo">
+      <div className="coach-top"><span className="coach-step">Guided demo · {index + 1} of {total}</span><button className="link small" onClick={onSkip}>Skip tour</button></div>
+      <h3>{step.title}</h3>
+      <p>{step.body}</p>
+      {step.wait ? <p className="coach-wait"><span className="dots"><i /><i /><i /></span> {step.wait}</p> : (
+        <button className="btn primary" onClick={onNext}>{step.action || 'Next'} <Icon name="arrow" size={15} /></button>
+      )}
+    </div>
+  );
+}

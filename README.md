@@ -16,19 +16,32 @@ Without Docker (Node 20+): `cd server && npm i && npm start`, then `cd client &&
 
 Use **Chrome or Edge** for instant live text. Other browsers fall back to AI transcription automatically.
 
-## The flow
+## Try it in 60 seconds
 
-1. **Pick the class type:** *Offline class* (your phone listens in the room) or *Online class* (we listen to the Meet, Zoom or YouTube tab).
-2. **Pick the languages:** what the class is spoken in (Hindi + English mix, English, Hindi) and what you want it in. Tap, or say it. Add up to 3 languages to see classmates who prefer other languages side by side.
+On the home page, click **Take the 60-second guided demo**. A simulated Hindi + English physics class plays (no microphone or key needed), and coach cards pause the class at each feature: live translation, the formula board, a worked example, an unclear passage, asking a doubt, and the revision kit.
+
+## The flow (real class)
+
+1. **Choose the class type:** *Offline class* (your phone listens in the room) or *Online class* (we listen to the Meet, Zoom or YouTube tab).
+2. **Choose the languages:** what the class is spoken in, and what you want it in (up to 3, side by side for classmates). Tap, or say it.
 3. **Start listening.** Words appear **as they are spoken**. About a second after each sentence ends, it appears cleaned up and translated:
-   - English words heard as Devanagari are written back in English (`फोर्स` → *force*).
-   - Formulas, numbers and units are kept exact, and checked after translation.
-   - Key terms collect at the top. Tap one for its meaning in your language.
-4. **Ask out loud.** For example: *"What did I miss in the last two minutes?"* or *"Where did the teacher explain the second step?"* The class pauses. You get a short spoken answer plus text, with timestamps that jump to the exact sentence. If it isn't in the class, it says so.
-5. **I'm lost:** re-explains any sentence in simpler words in your language.
-6. **End class:** a recap and key terms in each of your languages. The class is saved in this browser, and you can search it, or all classes, by voice or text and jump to the moment.
+   - English terms heard in Devanagari are fixed (`फोर्स` → *force*).
+   - Numbers and formulas are kept exact, and checked after translation.
+4. **Feature panels stay visible beside the class:**
+   - **Ask a doubt:** press **Hold class**, then *press and hold* the mic and speak, or type (formulas welcome), or tap a one-tap doubt such as "What did I miss in the last 2 minutes?". Answers come **from the class** with tappable timestamps. Doubts that were not taught get a clearly labelled **general explanation**, step by step for calculations. If browser recognition hears nothing, the recorded audio is sent to Whisper, so a question is never lost.
+   - **Formula board:** every formula the teacher states, *even in words* ("force equals mass into acceleration"), is pinned with what each symbol means, its unit, and every place it was used: introduced, rearranged (`a = F / m`), and worked examples (`F = 5 × 2 = 10 N`), each linked to the moment.
+   - **Key terms**, with a meaning on tap.
+   - **Marked ☆** important moments.
+5. **On every sentence:** Mark ☆, Listen, **I'm lost** (simpler explanation), and Replay audio for unclear passages.
+6. **Hearing meter** (Good / Fair / Poor) for noisy classrooms. A **"Try these" checklist** guides first-time users.
+7. **End class: the revision kit.** You get:
+   - a recap and key terms in each language
+   - a **formula sheet**
+   - a **practice quiz** made only from the class, with each answer linked to the moment it was taught
+   - doubts you can ask about the past class
+   - search, and **Download notes** or Print
 
-**No microphone?** In the room, choose *Play a sample class*: a simulated Hinglish physics class (clearly labelled), running through the same screen.
+   Classes are saved in the browser under *Saved lessons*.
 
 ## Honest by design
 
@@ -43,10 +56,10 @@ Use **Chrome or Edge** for instant live text. Other browsers fall back to AI tra
 ```
 Browser                                            Server (Node/Express, stateless)
  mic ──> live speech recognition (instant words)
-         └─ each finished sentence ─────────────> /api/translate  gpt-oss-120b (Groq): clean-up + translations + key terms
+         └─ each finished sentence ─────────────> /api/translate  gpt-oss-120b (Groq): clean-up, translations, key terms, formula + its symbols
  tab audio / no live recognition ── 5 s audio ──> /api/stt        Whisper large-v3 (Groq) + hallucination filter
- voice question ──────────────────────────────> /api/ask         grounded answer with citations (AI or built-in engine)
- end of class ────────────────────────────────> /api/recap       recap + key-term meanings
+ doubt (hold-to-speak or typed) ──────────────> /api/ask         grounded answer with citations, or a labelled general explanation
+ end of class ────────────────────────────────> /api/recap, /api/quiz   recap, key-term meanings, practice questions
  lessons saved in localStorage (audio clips stay in memory only)
 ```
 
@@ -60,7 +73,7 @@ Code: `client/src/engine.js` (capture), `client/src/Room.jsx` (live class), `ser
 
 | Variable | Enables | Without it |
 |---|---|---|
-| `GROQ_API_KEY` | Translation, AI answers, recap, term meanings, tab-audio and fallback transcription | Live text in Chrome/Edge, the sample class (with built-in English and Hindi), built-in Q&A and search all still work; the screen says "AI key not set" |
+| `GROQ_API_KEY` | Translation, formula extraction, AI answers, recap, quiz, term meanings, tab-audio and fallback transcription | Live text in Chrome/Edge, the guided demo and sample class (with built-in translations, formulas and quiz), built-in Q&A and search all still work; the screen says "AI key not set" |
 
 ## Deploy (live link)
 

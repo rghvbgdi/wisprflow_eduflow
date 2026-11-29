@@ -52,7 +52,8 @@ const SECOND_LAW = [
     'So the law says: force equals mass times acceleration, written F = m × a. Force is measured in newtons.',
     'तो नियम यह कहता है: बल (force) = द्रव्यमान (mass) × त्वरण (acceleration), यानी F = m × a। Force को newton (N) में नापा जाता है।',
     'Force = mass × acceleration. Heavier object, bigger force needed for the same speed-up.',
-    'Force = mass × acceleration। भारी चीज़ को उतना ही तेज़ करने के लिए ज़्यादा force चाहिए।'),
+    'Force = mass × acceleration। भारी चीज़ को उतना ही तेज़ करने के लिए ज़्यादा force चाहिए।',
+    { formula: { expr: 'F = m × a', name: "Newton's second law", type: 'definition', vars: [{ sym: 'F', unit: 'N', meaning: { en: 'force (push or pull)', hi: 'बल (force)' } }, { sym: 'm', unit: 'kg', meaning: { en: 'mass of the object', hi: 'द्रव्यमान (mass)' } }, { sym: 'a', unit: 'm/s²', meaning: { en: 'acceleration (how fast velocity changes)', hi: 'त्वरण (acceleration)' } }] } }),
   S('s5', 103, 'concept',
     'Remember, acceleration is the rate of change of velocity. Velocity बदलेगी तभी तो force लगेगी; constant velocity में net force zero होता है।',
     ['acceleration', 'velocity', 'net force'],
@@ -62,7 +63,8 @@ const SECOND_LAW = [
     'Units याद रखो: mass kilogram में, acceleration meter per second squared में, और force newton में। One newton equals one kg meter per second squared.',
     ['kg', 'm/s²', 'newton', '1 N = 1 kg·m/s²'],
     'Remember the units: mass in kilograms, acceleration in metres per second squared, force in newtons. One newton equals one kg·m/s².',
-    'Units याद रखें: mass kilogram (kg) में, acceleration m/s² में, और force newton (N) में। 1 N = 1 kg·m/s²।'),
+    'Units याद रखें: mass kilogram (kg) में, acceleration m/s² में, और force newton (N) में। 1 N = 1 kg·m/s²।',
+    undefined, undefined, { formula: { expr: '1 N = 1 kg·m/s²', name: "Newton's second law", type: 'unit' } }),
   S('s7', 158, 'example',
     'अब पहला example देखते हैं। एक box की mass है 5 kg, और उसकी acceleration है 2 m/s²। Force कितना लगा?',
     ['5 kg', '2 m/s²'],
@@ -78,7 +80,7 @@ const SECOND_LAW = [
     'आसान है: F = m × a = 5 × 2, यानी F = 10 N। जवाब के साथ unit ज़रूर लिखें, नहीं तो marks कटते हैं।',
     'Multiply mass by acceleration: 5 kg × 2 m/s² = 10 N. Write N after the number.',
     'Mass को acceleration से गुणा करें: 5 kg × 2 m/s² = 10 N। संख्या के बाद N ज़रूर लिखें।',
-    { exampleNo: 1 }),
+    { formula: { expr: 'F = 5 × 2 = 10 N', name: "Newton's second law", type: 'example', result: '10 N' }, exampleNo: 1 }),
   {
     id: 's9', t: 214, dur: 24, kind: 'unclear',
     text: 'अब ये जो वाला… [अस्पष्ट] …पीछे बैठे… [अस्पष्ट] …दूसरा case…',
@@ -104,7 +106,7 @@ const SECOND_LAW = [
     'पहला step: formula को बदलें। F = m × a से a = F / m मिलता है, यानी force को mass से भाग देना है।',
     'Step 1: we want acceleration, so move m across: a = F / m.',
     'Step 1: हमें acceleration चाहिए, इसलिए formula बदलें: a = F / m।',
-    { exampleNo: 2, stepNo: 1 }),
+    { formula: { expr: 'a = F / m', name: "Newton's second law", type: 'rearranged' }, exampleNo: 2, stepNo: 1 }),
   S('s12', 298, 'step',
     'Second step: values डालो। a = 20 divided by 4, तो a = 5 m/s²। देखो, unit अपने आप m/s² आ गई।',
     ['a = 20 / 4', '5 m/s²'],
@@ -112,7 +114,7 @@ const SECOND_LAW = [
     'दूसरा step: values डालें। a = 20 ÷ 4, यानी a = 5 m/s²। देखिए, unit अपने आप m/s² आ गई।',
     'Step 2: put the numbers in. 20 N ÷ 4 kg = 5 m/s².',
     'Step 2: संख्याएँ डालें। 20 N ÷ 4 kg = 5 m/s²।',
-    { exampleNo: 2, stepNo: 2 }),
+    { formula: { expr: 'a = 20 / 4 = 5 m/s²', name: "Newton's second law", type: 'example', result: '5 m/s²' }, exampleNo: 2, stepNo: 2 }),
   S('s13', 326, 'concept',
     'एक important point: direction। Force और acceleration की direction same होती है। अगर force right में है तो acceleration भी right में होगी।',
     ['direction', 'force', 'acceleration'],
@@ -161,7 +163,8 @@ const FIRST_LAW = [
     'Note: first law में कोई formula नहीं है, but इसे हम F_net = 0 से लिखते हैं। यानी net force zero तो acceleration zero।',
     ['F_net = 0', 'net force'],
     'Note: the first law has no formula as such, but we write it as F_net = 0. If the net force is zero, the acceleration is zero.',
-    'ध्यान दें: पहले नियम में कोई सूत्र नहीं है, पर इसे F_net = 0 लिखा जाता है। Net force शून्य तो acceleration भी शून्य।'),
+    'ध्यान दें: पहले नियम में कोई सूत्र नहीं है, पर इसे F_net = 0 लिखा जाता है। Net force शून्य तो acceleration भी शून्य।',
+    undefined, undefined, { formula: { expr: 'F_net = 0', name: "Newton's first law", type: 'definition', vars: [{ sym: 'F_net', unit: 'N', meaning: { en: 'net (total) force on the object', hi: 'कुल बल (net force)' } }] } }),
   S('p7', 205, 'recap',
     'Revision के लिए: inertia of rest, inertia of motion, और inertia of direction, ये तीन types याद रखना।',
     ['inertia of rest', 'inertia of motion', 'inertia of direction'],
@@ -178,7 +181,27 @@ const RECAP_SECOND = {
   hi: 'Newton का दूसरा नियम: F = m × a। Force newton में नापा जाता है (1 N = 1 kg·m/s²)। वही force ज़्यादा mass पर लगे तो acceleration कम। Example 1: 5 kg × 2 m/s² = 10 N। Example 2: a = F / m = 20 / 4 = 5 m/s²। Force और acceleration की दिशा एक ही होती है। 03:34 पर एक हिस्सा आवाज़ में साफ़ नहीं था। Homework: page 112, questions 3 और 4।',
 };
 
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
+
+// Practice questions for the sample class (used when no AI key is set). segId = sample line id.
+export const SAMPLE_QUIZ = [
+  { segId: 's4', answer: 0,
+    q: { en: 'According to the class, what is Newton’s second law?', hi: 'क्लास के अनुसार Newton का दूसरा नियम क्या है?' },
+    options: { en: ['F = m × a', 'F = m / a', 'F = m + a', 'a = F × m'], hi: ['F = m × a', 'F = m / a', 'F = m + a', 'a = F × m'] },
+    explain: { en: 'Force equals mass times acceleration (01:15).', hi: 'बल = द्रव्यमान × त्वरण (01:15)।' } },
+  { segId: 's8', answer: 2,
+    q: { en: 'A 5 kg box accelerates at 2 m/s². What force acts on it?', hi: '5 kg का box 2 m/s² से तेज़ हो रहा है। उस पर कितना force है?' },
+    options: { en: ['2.5 N', '7 N', '10 N', '3 N'], hi: ['2.5 N', '7 N', '10 N', '3 N'] },
+    explain: { en: 'F = m × a = 5 × 2 = 10 N. Always write the unit.', hi: 'F = m × a = 5 × 2 = 10 N। unit ज़रूर लिखें।' } },
+  { segId: 's12', answer: 1,
+    q: { en: 'A 20 N force acts on a 4 kg cart. What is its acceleration?', hi: '4 kg की cart पर 20 N का force है। acceleration कितनी है?' },
+    options: { en: ['80 m/s²', '5 m/s²', '16 m/s²', '0.2 m/s²'], hi: ['80 m/s²', '5 m/s²', '16 m/s²', '0.2 m/s²'] },
+    explain: { en: 'Rearrange to a = F / m = 20 / 4 = 5 m/s².', hi: 'a = F / m = 20 / 4 = 5 m/s²।' } },
+  { segId: 's3', answer: 1,
+    q: { en: 'The same force pushes an empty cart and a loaded cart. Which speeds up faster?', hi: 'एक ही force खाली और भरी cart पर लगे, तो कौन सी जल्दी तेज़ होगी?' },
+    options: { en: ['The loaded cart', 'The empty cart', 'Both the same', 'Neither moves'], hi: ['भरी cart', 'खाली cart', 'दोनों बराबर', 'कोई नहीं हिलेगी'] },
+    explain: { en: 'Less mass means more acceleration for the same force.', hi: 'कम mass, ज़्यादा acceleration।' } },
+];
 
 export const COURSES = [
   { id: 'physics-10', title: 'Class 10 Physics: Laws of Motion', subtitle: 'Mixed English + Hindi classroom · CBSE / State boards' },

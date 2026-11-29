@@ -5,6 +5,7 @@
 // In both cases an answer must cite real segments, or say it could not find one.
 import { fmt, tokens, ordinalOf, isOrdinalWord, rawTokens, clip } from './util.js';
 import { hasKey, chatJSON } from './groq.js';
+import { tutor } from './ai.js';
 
 const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5 };
 
@@ -198,23 +199,30 @@ async function llmAnswer({ question, segments, lang, nowT }) {
 const cache = new Map();
 const TTL = 5 * 60 * 1000;
 
-export async function answer({ question, segments, lang = 'en', nowT, cacheKey }) {
+export async function answer({ question, segments, lang = 'en', nowT, cacheKey, general = false }) {
   question = String(question || '').trim().slice(0, 400);
   if (!question) return { found: false, text: '…', speak: '', citations: [], via: 'rules' };
-  // Time-window and "simplify the example" questions are answered deterministically (covers every
-  // passage in range, no rate limits). The LLM handles open "where / what is…" questions.
+  // Time-window, recap and "simplify the example" questions are answered deterministically (covers every
+  // passage in range, no rate limits). The LLM handles open questions, grounded in the transcript.
   const intent = classify(question);
-  const useAI = hasKey() && segments.length && intent.type === 'search' && !VAGUE.test(question);
+  const useAI = hasKey() && intent.type === 'search' && !VAGUE.test(question);
   if (!useAI) return ruleAnswer({ question, segments, lang, nowT });
 
-  const ck = cacheKey && `${cacheKey}|${segments.length}|${lang}|${question.toLowerCase()}`;
+  const ck = cacheKey && `${cacheKey}|${segments.length}|${lang}|${general ? 'g' : ''}|${question.toLowerCase()}`;
   const hit = ck && cache.get(ck);
   if (hit && Date.now() - hit.at < TTL) return { ...hit.val, cached: true };
   let val;
   try {
-    const r = await llmAnswer({ question, segments, lang, nowT });
+    const r = segments.length ? await llmAnswer({ question, segments, lang, nowT }) : null;
     if (r) val = r;
-    else val = { ...ruleAnswer({ question, segments, lang, nowT }), via: 'llm+rules', note: 'The AI found nothing in the transcript; showing the closest passage.' };
+    else if (general) {
+      // Not taught in this class: give a clearly-labelled general explanation, plus the closest passage if any.
+      const near = segments.length ? ruleAnswer({ question, segments, lang, nowT }) : { citations: [] };
+      const t = await tutor({ question, lang, context: segments.filter((s) => !s.unclear).map((s) => s.text) });
+      val = { found: false, general: true, text: t.text, speak: t.speak, citations: near.closest ? near.citations : [], via: 'tutor', model: t.model };
+    } else {
+      val = { ...ruleAnswer({ question, segments, lang, nowT }), via: 'llm+rules', note: 'The AI found nothing in the transcript; showing the closest passage.' };
+    }
   } catch (e) {
     console.warn('[ai] answer failed:', e.status || e.cause?.code || e.message);
     return { ...ruleAnswer({ question, segments, lang, nowT }), via: 'rules', note: 'AI service busy or unavailable, answered with built-in search.' };

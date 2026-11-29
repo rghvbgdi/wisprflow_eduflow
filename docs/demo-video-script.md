@@ -4,14 +4,12 @@ Upload to **YouTube as Public or Unlisted**. Record Chrome at 1080p on the live 
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 to 0:12 | Landing page | "In Indian classrooms the teacher often mixes Hindi and English, and learners miss the spoken explanation. EduFlow: one teacher, every language." |
-| 0:12 to 0:25 | Click **Offline class**. Spoken in: **Hindi + English**. Show it in: **हिन्दी**, then add **English** and **தமிழ்**. Start. | "I pick how the class is spoken and the language I want. I'll add English and Tamil to show classmates following the same class." |
-| 0:25 to 1:05 | Press the big mic. **Speak Hinglish**, e.g. "तो बच्चों, आज हम Newton का second law पढ़ेंगे. Force equals mass into acceleration, यानी F equals m into a. अगर mass 5 kg है और acceleration 2 meter per second square, तो force 10 newton." | (Let the screen speak.) Point at the words appearing as you talk, then the sentence turning into Hindi, English and Tamil, `F = m × a` and `10 N` kept exact, key terms collecting at the top. |
-| 1:05 to 1:15 | Tap a key term chip. | "Every key term has a meaning in my language." |
-| 1:15 to 1:45 | Tap the ask orb and **say** "What did I miss in the last two minutes?" Then "Where did the teacher talk about force?" Click the timestamp. | "The class pauses, I ask by voice, and the answer comes only from what was said, with the time to check." |
-| 1:45 to 1:55 | Resume. Tap **I'm lost** on a sentence. | "One tap explains any sentence in simpler words." |
-| 1:55 to 2:05 | Mumble or cough a sentence so it shows as **Audio unclear**. | "If the audio is unclear it says so and does not guess." |
-| 2:05 to 2:30 | **End class**. Show the recap in Hindi, switch to English, key terms. Search "force" and jump. | "At the end I get a recap and key terms in each language, saved for revision and searchable by voice." |
-| 2:30 to 2:40 | Saved lessons page, search across lessons. | "Online classes work the same way by listening to the Meet or YouTube tab. EduFlow: follow, ask, revise, in your own language." |
+| 0:00 to 0:10 | Landing page | "In Indian classrooms the teacher mixes Hindi and English, and students miss the explanation, especially the formulas. EduFlow fixes that." |
+| 0:10 to 0:20 | Click **Offline class** → Hindi + English → हिन्दी + English → Start | "I pick how the class is spoken and the language I want." |
+| 0:20 to 0:55 | Press Start and **speak Hinglish**: "तो बच्चों, Newton का second law: force equals mass into acceleration. अगर mass 5 kg है और acceleration 2 meter per second square, तो force 10 newton." | Point at the live words, the Hindi + English sentences, and the **Formula board** tab filling in: `F = m × a` with what F, m, a mean, then the worked example `5 × 2 = 10 N` linked under it. |
+| 0:55 to 1:30 | Press **Hold class**, then **press and hold** the mic: "What did I miss in the last two minutes?" Then type "If mass is 8 kg and acceleration 3 m/s², what is the force?" | "I hold the class and ask by voice. The answer comes from the class with the time. A calculation that wasn't taught gets a clearly labelled explanation, step by step." |
+| 1:30 to 1:45 | Tap **☆ Mark moment** and **I'm lost** on a line. Cough over a sentence so it shows **Unclear audio**. | "Mark what's important for exams; get any line explained simply; noise is marked, never guessed." |
+| 1:45 to 2:25 | **End class** → recap, **formula sheet**, answer a **practice quiz** question (tap the time link), **Download notes** | "When the class ends I get a revision kit: recap, formula sheet, a quiz made only from this class, and notes." |
+| 2:25 to 2:45 | Home → **Take the 60-second guided demo**, show one coach card | "First-time users get a guided demo. EduFlow: follow, understand every formula, ask, revise, in your own language." |
 
 **Fallback if the room is noisy or the mic fails while recording:** in the room choose *Play a sample class*. It is labelled as simulated on screen; say so in the voice-over.

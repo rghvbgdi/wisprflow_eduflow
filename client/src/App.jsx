@@ -24,7 +24,7 @@ export default function App() {
   if (path.startsWith('/room')) view = <Room key={JSON.stringify(query)} query={query} nav={nav} />;
   else if ((m = path.match(/^\/lesson\/([^/]+)/))) view = <LessonPage key={m[1]} id={m[1]} query={query} nav={nav} />;
   else if (path.startsWith('/lessons')) view = <Lessons nav={nav} />;
-  else view = <Landing nav={nav} />;
+  else view = <Landing key={JSON.stringify(query)} nav={nav} query={query} />;
   return (
     <>
       <nav className="topbar">

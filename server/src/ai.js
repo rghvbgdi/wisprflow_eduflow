@@ -16,8 +16,14 @@ For EACH item return:
   Example: "अगर मास पांच केजी है" -> "अगर mass 5 kg है"
 - "tr": an object with a translation for every code in ${JSON.stringify(langs)} (${langs.map((l) => `${l} = ${LANG_NAMES[l]}`).join('; ')}). Each must be FULLY in that language, natural and simple for a student: translate every English part too, never copy an English clause unchanged. For a technical term, write the word in that language and keep the English term in brackets, e.g. Hindi "बल (force) = द्रव्यमान (mass) × त्वरण (acceleration)". Copy formulas, numbers and units exactly as written in "clean" (e.g. "5 kg", "F = m × a"); do not spell them out in words.
 - "terms": up to 4 key technical terms, formulas, numbers-with-units or names, copied exactly from "clean".
-- "unclear": true only if the speech is garbled or meaningless; then "tr" must be {}.
-Use "context" (earlier sentences) only to resolve meaning. Return JSON exactly in this shape: {"items":[{"id":string,"clean":string,"tr":{${langs.map((l) => `"${l}":string`).join(',')}},"terms":[string],"unclear":boolean}]}`;
+- "unclear": true only if the speech is garbled or meaningless; then "tr" must be {} and "formula" null.
+- "formula": null, unless the sentence states, rearranges or applies a formula or equation (spoken in words or symbols). Then an object:
+  {"expr": the formula in symbols, e.g. "F = m × a", "a = F / m" or "F = 5 × 2 = 10 N",
+   "name": short English name of the law/formula; use the SAME name every time the same formula is used (e.g. "Newton's second law", "Ohm's law"),
+   "type": "definition" (formula stated) | "rearranged" (solved for another symbol) | "example" (numbers put in) | "unit" (unit relation),
+   "vars": for definition/rearranged only: [{"sym": symbol, "meaning": short meaning in ${LANG_NAMES[langs[0]]}, "unit": SI unit or ""}], else [],
+   "result": for examples, the final value with unit (e.g. "10 N"), else null}
+Use "context" (earlier sentences) to resolve meaning and to recognise which formula is being applied. Return JSON exactly in this shape: {"items":[{"id":string,"clean":string,"tr":{${langs.map((l) => `"${l}":string`).join(',')}},"terms":[string],"unclear":boolean,"formula":object|null}]}`;
 
 export async function translateBatch({ items, from = 'hinglish', to = ['hi'], context = [], subject = '' }) {
   const langs = okLangs(to);
@@ -48,9 +54,44 @@ export async function translateBatch({ items, from = 'hinglish', to = ['hi'], co
         .slice(0, 5);
       // A translation must never change a formula or a number: flag it if it did.
       const verify = [...new Set(Object.values(tr).flatMap((v) => lostNumbers(clean, v)))];
-      return { id: i.id, clean, tr, terms, unclear, verify, missing: langs.filter((l) => !unclear && !tr[l]) };
+      return { id: i.id, clean, tr, terms, unclear, verify, formula: unclear ? null : cleanFormula(x.formula, clean), missing: langs.filter((l) => !unclear && !tr[l]) };
     }),
   };
+}
+
+const FTYPES = ['definition', 'rearranged', 'example', 'unit'];
+function cleanFormula(f, clean) {
+  if (f && typeof f === 'object' && f.expr && /=/.test(String(f.expr))) {
+    return {
+      expr: String(f.expr).trim().slice(0, 80),
+      name: String(f.name || f.expr).trim().slice(0, 60),
+      type: FTYPES.includes(f.type) ? f.type : 'definition',
+      vars: Array.isArray(f.vars) ? f.vars.slice(0, 6).map((v) => ({ sym: String(v?.sym || '').slice(0, 12), meaning: String(v?.meaning || '').slice(0, 90), unit: String(v?.unit || '').slice(0, 16) })).filter((v) => v.sym) : [],
+      result: f.result ? String(f.result).slice(0, 30) : null,
+    };
+  }
+  // the model missed it but a written formula is plainly there
+  const m = String(clean).match(/\b[A-Za-z](?:_\w+)?\s*=\s*[\w\s×*\/+\-().²·]{1,40}/);
+  return m ? { expr: m[0].trim(), name: m[0].trim(), type: 'definition', vars: [], result: null } : null;
+}
+
+/** A doubt the class did not cover: a clearly-labelled general explanation (step by step for calculations). */
+export async function tutor({ question, lang = 'en', context = [] }) {
+  const out = await chatJSON(`You are a patient tutor for a student in India. The student's question was NOT covered in their class, so answer from general knowledge: correct, simple, in ${LANG_NAMES[lang] || 'English'}. If it is a calculation or a formula question, solve or explain it step by step, one step per line, keeping formulas, numbers and units in symbols (e.g. "F = m × a = 5 × 2 = 10 N") and say what each symbol means. If it connects to the class context, mention that briefly. Double-check every scientific fact and every proportionality before answering; if you are not sure, say so instead of guessing. At most 6 short lines. Return JSON {"answer": string, "speak": one short spoken sentence in the same language}.`, { question: clip(question, 400), class_context: context.slice(-6).map((c) => clip(c, 160)) }, { temperature: 0.1, reasoning: 'medium' });
+  return { text: String(out.answer || '').slice(0, 900), speak: String(out.speak || '').slice(0, 250), model: out._model };
+}
+
+/** Practice questions for exam revision, only from the class transcript. */
+export async function quiz({ segments, lang = 'en' }) {
+  const good = segments.filter((s) => !s.unclear && s.text).slice(-80);
+  const lines = good.map((s) => ({ id: s.id, text: clip(s.text, 220) }));
+  const out = await chatJSON(`Create 4 multiple-choice practice questions for exam revision, ONLY from this class transcript (never from outside knowledge). Prefer questions on formulas, worked examples (with numbers), units and key ideas the teacher explained. Write in ${LANG_NAMES[lang] || 'English'}; keep formulas, numbers and units in symbols. Each question: "q", "options" (exactly 4 short options, one correct), "answer" (index 0-3), "explain" (one sentence), "segId" (id of the transcript line that teaches it). Return JSON {"questions":[...]}`, { transcript: lines }, { temperature: 0.3 });
+  const ids = new Set(good.map((s) => s.id));
+  const qs = (Array.isArray(out.questions) ? out.questions : [])
+    .filter((q) => q && q.q && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4)
+    .map((q) => ({ q: String(q.q).slice(0, 300), options: q.options.map((o) => String(o).slice(0, 120)), answer: q.answer, explain: String(q.explain || '').slice(0, 300), segId: ids.has(String(q.segId)) ? String(q.segId) : null }))
+    .slice(0, 5);
+  return { questions: qs, model: out._model };
 }
 
 const defCache = new Map();

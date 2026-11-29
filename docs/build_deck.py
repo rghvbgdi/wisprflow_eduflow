@@ -46,13 +46,13 @@ slide("The solution", "Follow. Ask. Revise.",
    "Choose Offline class or Online class, then say or tap two things: the language the class is spoken in, and the language you want it in.",
    "Start listening explicitly, with a clear listening state and a pause or stop control.",
    "Words appear while the teacher is still speaking; about a second later each sentence appears cleaned up and translated, with formulas, numbers and key terms kept exact.",
-   "Ask aloud: 'What did I miss in the last two minutes?', 'Explain that example in simple Hindi', 'Where was the second step?'",
-   "Get a short spoken answer plus readable text, linked to a timestamp and source passage you can check.",
-   "Resume listening. The lesson is saved under its course for search and revision."]),
+   "Hold the class and ask a doubt by voice or text, e.g. 'What did I miss in the last two minutes?'",
+   "Get a short spoken and written answer, linked to the moment in class.",
+   "Resume the class. At the end: recap, formula sheet, practice quiz and downloadable notes, saved for revision."]),
   "<h4>Honest by design</h4>" + ul([
    "If the lesson does not contain the answer, it says so and offers the closest passage. It does not invent lecture details.",
    "If the audio is unclear, the passage is marked and not translated. It never silently guesses.",
-   "Spoken replies are brief, so they do not compete with the live teacher.",
+   
    "Voice is the main way in. Text is a fallback, not the product."])))
 
 # 5 ---------------------------------------------------------------
@@ -68,14 +68,14 @@ slide("Offline and online classes", "Built for how India actually learns: mostly
 slide("What makes it different", "Features designed for real classrooms",
  cols(ul([
    "<b>Live as it is spoken.</b> Words appear while the teacher talks, Hindi and English words coloured differently, then each sentence is translated about a second later.",
-   "<b>Protected terms.</b> Formulas, numbers with units, names and glossary terms are extracted before translation and checked after. If a number or formula did not survive, the card warns the learner to check the original.",
-   "<b>Honest uncertainty.</b> Passages below a confidence threshold are marked 'audio unclear', not translated, and can be replayed (live capture).",
-   "<b>Grounded answers only.</b> Each answer cites real passages with timestamps. Not found means not found."]),
+   "<b>Formula board.</b> Every formula the teacher states, even in words, is pinned with what each symbol means and its unit, plus every place it was used: introduced, rearranged and worked examples, each linked to the moment.",
+   "<b>Hold the class, ask a doubt.</b> Press-and-hold voice or typing. Answers come from the class with timestamps; doubts not taught get a clearly labelled general explanation, step by step for calculations.",
+   "<b>Noise-safe.</b> Unclear passages are marked and not translated; a hearing meter (good, fair, poor) tells the learner when to move closer. Numbers are checked after translation."]),
   ul([
    "<b>One-tap 'I'm lost'.</b> Re-explains any sentence in simpler words, in the learner's language, using only what the teacher said.",
    "<b>Side-by-side languages.</b> Up to three languages at once, so classmates with different home languages follow the same class.",
-   "<b>Voice commands.</b> 'Pause', 'resume', 'mute', plus replay and mute for spoken replies.",
-   "<b>Revise later.</b> End of class gives a recap and key-term meanings in each language; every class is saved and searchable by voice."])))
+   "<b>Mark important moments.</b> One tap marks a sentence for exam revision.",
+   "<b>Revision kit.</b> Recap, formula sheet, a practice quiz made only from the class, voice search and downloadable notes. A 60-second guided demo shows every feature to a first-time user."])))
 
 # 7 ---------------------------------------------------------------
 slide("What is working today", "What is real, what is simulated",
@@ -84,7 +84,8 @@ slide("What is working today", "What is real, what is simulated",
   ["Live classroom microphone", "Real. The browser's live speech recognition shows words instantly; each sentence is cleaned and translated by gpt-oss-120b. If a browser's recognition silently fails (e.g. Brave), a watchdog switches to Whisper automatically."],
   ["Online class tab audio", "Real. Five-second audio windows go to Whisper large-v3; sentences cut by a window are joined back together. Requires the API key."],
   ["Voice questions", "Real, using browser speech recognition (Hindi and English India locales). Text input is always available."],
-  ["Answers", "A built-in retrieval engine works with no key. With a key, an open-weight language model answers from the transcript only and every citation is validated against real passages."],
+  ["Doubts and answers", "Real. Press-and-hold voice (with Whisper as a backup if the browser hears nothing) or typing. With a key, answers come from the transcript with validated citations, or a labelled general explanation; without a key, a built-in engine answers from the transcript."],
+  ["Formula board, quiz, notes", "Real. Formulas are extracted from each sentence by the AI (a pattern check covers written formulas without it). Practice questions are generated only from the class; the sample class has a built-in quiz for use without a key."],
   ["Hindi and English", "Tested end to end. Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam and Punjabi work through AI translation and are clearly marked 'beta' (not yet evaluated)."],
   ["Accuracy", "Recognition and translation are not perfect and the product does not claim they are. Accuracy on regional accents and classroom noise is to be measured in the pilot."]]))
 

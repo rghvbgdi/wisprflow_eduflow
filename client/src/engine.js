@@ -6,8 +6,9 @@ import { url } from './api.js';
 
 const SR = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 export const srSupported = () => !!SR;
+export const getSR = () => SR;
 const err = (code, message) => Object.assign(new Error(message || code), { code });
-const pickMime = () => ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m));
+export const pickMime = () => ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m));
 let uid = 0;
 const nextId = () => `u${Date.now().toString(36)}${(uid++).toString(36)}`;
 

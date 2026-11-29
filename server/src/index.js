@@ -6,9 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hasKey, models, transcribe } from './groq.js';
 import { answer } from './qa.js';
-import { translateBatch, defineTerm, simplify, recap } from './ai.js';
+import { translateBatch, defineTerm, simplify, recap, quiz } from './ai.js';
 import { isJunk, echoesPrompt } from './stt-filter.js';
-import { seedLessons, GLOSSARY } from './seed.js';
+import { seedLessons, GLOSSARY, SAMPLE_QUIZ } from './seed.js';
 
 const app = express();
 app.use(cors());
@@ -25,7 +25,7 @@ app.get('/api/status', (_req, res) => {
 app.get('/api/sample', (_req, res) => {
   const [past, live] = seedLessons();
   res.json({
-    live: { title: live.title, subject: 'Class 10 Physics', lines: live.demoScript },
+    live: { title: live.title, subject: 'Class 10 Physics', lines: live.demoScript, quiz: SAMPLE_QUIZ },
     past: {
       id: 'sample-newton-1', sample: true, course: 'Class 10 Physics', title: past.title, date: past.date, mode: 'offline', from: 'hinglish', to: ['hi', 'en'],
       segments: past.segments,
@@ -76,7 +76,7 @@ app.post('/api/stt', express.raw({ type: () => true, limit: '15mb' }), wrap(asyn
 // Grounded Q&A over the transcript the browser sends.
 app.post('/api/ask', wrap(async (req, res) => {
   const segs = (Array.isArray(req.body?.segments) ? req.body.segments : []).slice(-400).map((s) => ({ ...s, t: Number(s.t) || 0, text: String(s.text || '') }));
-  res.json(await answer({ question: req.body?.question, segments: segs, lang: String(req.body?.lang || 'en'), nowT: typeof req.body?.nowT === 'number' ? req.body.nowT : undefined, cacheKey: req.body?.lessonId }));
+  res.json(await answer({ question: req.body?.question, segments: segs, lang: String(req.body?.lang || 'en'), nowT: typeof req.body?.nowT === 'number' ? req.body.nowT : undefined, cacheKey: req.body?.lessonId, general: !!req.body?.general }));
 }));
 
 app.post('/api/define', wrap(async (req, res) => {
@@ -97,6 +97,14 @@ app.post('/api/simplify', wrap(async (req, res) => {
 app.post('/api/recap', wrap(async (req, res) => {
   const segs = (Array.isArray(req.body?.segments) ? req.body.segments : []).slice(-600);
   res.json(await recap({ segments: segs, to: req.body?.to }));
+}));
+
+app.post('/api/quiz', wrap(async (req, res) => {
+  if (!hasKey()) return needKey(res);
+  const segs = (Array.isArray(req.body?.segments) ? req.body.segments : []).slice(-200);
+  if (!segs.length) return res.status(400).json({ error: 'NO_SEGMENTS' });
+  try { res.json(await quiz({ segments: segs, lang: String(req.body?.lang || 'en') })); }
+  catch (e) { console.warn('[ai] quiz failed:', e.status || e.message); res.status(502).json({ error: 'AI_UNAVAILABLE' }); }
 }));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
