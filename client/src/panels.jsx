@@ -19,10 +19,9 @@ export function DoubtPanel({ live, held, onHold, onResume, doubts, onAsk, rec, w
   const send = (q) => { q = q.trim(); if (q) { setMicMsg(''); onAsk(q); setText(''); } };
   return (
     <div className="panel-body" data-tour="doubts">
-      <p className="panel-intro">Hold the class and ask by voice or text. Answers come <b>from your class</b>, with the time it was said.</p>
-      {canHold && live && <button className="btn hold big" onClick={onHold}><Icon name="hand" size={18} /> Hold class &amp; ask a doubt</button>}
+      <p className="panel-intro">Ask by voice or text. Answers come <b>from your class</b>, with the time it was said. The class mic switches off while you ask.</p>
       {canHold && held && (
-        <div className="held-bar"><span><Icon name="pause" size={14} /> Class on hold. Ask freely.</span><button className="btn primary sm" onClick={onResume}><Icon name="play" size={13} /> Resume class</button></div>
+        <div className="held-bar"><span><Icon name="mute" size={14} /> Class mic is off.</span><button className="btn primary sm" onClick={onResume}><Icon name="mic" size={13} /> Turn class mic back on</button></div>
       )}
       <HoldMic rec={rec} whisperLang={whisperLang} beforeStart={beforeVoice} onText={send}
         onError={(e) => setMicMsg(e === 'mic-blocked' ? 'Microphone is blocked for this site. Allow it from the icon left of the address bar, or type your doubt below.' : e === 'no-mic' ? 'No microphone found. Type your doubt below.' : 'I couldn’t hear a question. Hold the button while you speak, then release. Or type it below.')} />
@@ -31,14 +30,22 @@ export function DoubtPanel({ live, held, onHold, onResume, doubts, onAsk, rec, w
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type it: e.g. what is a in F = m × a?" aria-label="Type your doubt" />
         <button className="btn primary" type="submit"><Icon name="arrow" size={15} /> Ask</button>
       </form>
+      {!doubts.length && <p className="empty-note">Your answer will appear right here, under the mic.</p>}
+      {doubts.length > 0 && (
+        <div className="thread latest">
+          <DoubtCard d={doubts[doubts.length - 1]} lang={lang} onJump={onJump} />
+        </div>
+      )}
       <div className="suggest">
         <span className="lbl">One-tap doubts</span>
         <div className="chips wrap">{chips.map((c, i) => <button key={c} className={'chip' + (guidedChip && i === 0 ? ' pulse' : '')} data-tour={i === 0 ? 'chip' : undefined} onClick={() => send(c)}>{c}</button>)}</div>
       </div>
-      <div className="thread">
-        {doubts.length === 0 && <p className="empty-note">Your doubts and answers will appear here.</p>}
-        {[...doubts].reverse().map((d) => <DoubtCard key={d.id} d={d} lang={lang} onJump={onJump} />)}
-      </div>
+      {doubts.length > 1 && (
+        <div className="thread earlier">
+          <span className="lbl">Earlier doubts</span>
+          {doubts.slice(0, -1).reverse().map((d) => <DoubtCard key={d.id} d={d} lang={lang} onJump={onJump} />)}
+        </div>
+      )}
     </div>
   );
 }
@@ -63,7 +70,7 @@ export function DoubtCard({ d, lang, onJump }) {
           {a.citations.map((c) => <button key={c.segId} className={'ts' + (c.unclear ? ' warn' : '')} onClick={() => onJump(c.segId)} title={c.snippet}><Icon name="play" size={10} /> {c.time}</button>)}
         </div>
       )}
-      {a.speak && <button className="mini" onClick={() => speak(a.speak, a.speakLang || lang)}><Icon name="volume" size={13} /> Listen to answer</button>}
+      {a.text && a.via !== 'command' && <button className="mini listen" onClick={() => speak(String(a.text).replace(/\[(\d\d:\d\d)\]/g, '$1'), a.speakLang || lang)} aria-label="Read this answer aloud"><Icon name="volume" size={13} /> Listen</button>}
     </div>
   );
 }

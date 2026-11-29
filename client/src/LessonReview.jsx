@@ -133,7 +133,6 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
     catch { a = { found: false, text: 'Could not reach the server. Please try again.' }; }
     setDoubts((d) => d.map((x) => (x.id === id ? { ...x, phase: 'done', answer: a } : x)));
     update({ doubts: [...(lesson.doubts || []), { q: question, answer: { text: a.text, found: a.found, general: a.general, citations: a.citations || [] } }] });
-    if (a.speak) speak(a.speak, a.speakLang || lang);
   }
   function search(text) {
     setQ(text);

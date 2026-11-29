@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { get, post } from './api.js';
 import { LiveCapture, Clock, srSupported, abortListening, speak, stopSpeaking } from './engine.js';
-import { speakerOf, targetOf, TARGETS } from './langs.js';
+import { speakerOf, targetOf, TARGETS, SPEAKERS } from './langs.js';
 import { Row } from './ui.jsx';
 import { DoubtPanel, FormulaBoard, TermsPanel, ImportantPanel } from './panels.jsx';
 import { formulaBoard, detectFormula, detectNotice, NOTICE_LABEL } from './formula.js';
@@ -53,12 +53,14 @@ const STEPS = [
 
 export default function Room({ query, nav }) {
   const mode = query.mode === 'online' ? 'online' : 'offline';
-  const speaker = speakerOf(query.from);
-  const targets = useMemo(() => {
-    const t = [...new Set(String(query.to || 'hi').split(',').filter((c) => TARGETS.some((x) => x.code === c)))].slice(0, 3);
-    return t.length ? t : ['hi'];
-  }, [query.to]);
-  const mine = targets[0];
+  const [speakerCode, setSpeakerCode] = useState(speakerOf(query.from).code);
+  const [mine, setMine] = useState(() => { const c = String(query.to || 'hi').split(',')[0]; return TARGETS.some((x) => x.code === c) ? c : 'hi'; });
+  const speaker = speakerOf(speakerCode);
+  const targets = useMemo(() => [mine], [mine]);
+  const speakerRef = useRef(speaker);
+  speakerRef.current = speaker;
+  const targetsRef = useRef(targets);
+  targetsRef.current = targets;
   const myLang = targetOf(mine);
   const touring = !!query.tour;
   const doubtRec = mine === 'en' ? (speaker.code === 'en' ? 'en-IN' : 'hi-IN') : mine === 'hi' ? 'hi-IN' : myLang.rec; // Hinglish doubts are recognised best as hi-IN
@@ -86,6 +88,7 @@ export default function Room({ query, nav }) {
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState('');
   const [termOpened, setTermOpened] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
 
   const clock = useRef(new Clock());
   const cap = useRef(null);
@@ -114,6 +117,32 @@ export default function Room({ query, nav }) {
 
   /* ---------- guided class: detect when each step has been done ---------- */
   const step = tour ? STEPS[tour.i] : null;
+
+  // Keyboard: double-press I to switch the mic on/off; hold I to talk (push-to-talk).
+  const micRef = useRef({ last: 0, downAt: 0, ptt: false, timer: null });
+  useEffect(() => {
+    const typingIn = (e) => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable;
+    const down = (e) => {
+      if (e.key.toLowerCase() !== 'i' || e.repeat || typingIn(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (phaseRef.current === 'ready' || phaseRef.current === 'ended') return;
+      const m = micRef.current;
+      m.downAt = Date.now();
+      clearTimeout(m.timer);
+      m.timer = setTimeout(() => { if (phaseRef.current !== 'live') { m.ptt = true; micOnRef.current(); } }, 350);
+    };
+    const up = (e) => {
+      if (e.key.toLowerCase() !== 'i' || typingIn(e)) return;
+      const m = micRef.current;
+      clearTimeout(m.timer);
+      if (m.ptt) { m.ptt = false; micOffRef.current(); return; }
+      if (Date.now() - m.downAt > 350) return;
+      if (Date.now() - m.last < 450) { m.last = 0; phaseRef.current === 'live' ? micOffRef.current() : micOnRef.current(); }
+      else m.last = Date.now();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, []);
   useEffect(() => {
     if (!tour || tour.ok || !step) return;
     const fresh = segments.slice(tour.base);
@@ -129,6 +158,7 @@ export default function Room({ query, nav }) {
       setTour((t) => ({ ...t, ok: true }));
       setTyping(false);
       if (step.tab) setTab(step.tab);
+      if (step.say && phaseRef.current === 'live') hold(); // step done: switch the mic off so nothing else is recorded
     }
   }, [segments, doubts, tour, step]);
   const nextStep = () => {
@@ -148,7 +178,7 @@ export default function Room({ query, nav }) {
     const seg = { id, t, text, conf, unclear: isUnclear, notes: {}, terms: [], status: isUnclear ? 'unclear' : 'pending', formula: isUnclear ? null : detectFormula(text), notice: null, marked: false };
     setSegments((ss) => [...ss, seg].sort((x, y) => x.t - y.t));
     if (isUnclear) return;
-    queue.current.push({ id, text, to: targets });
+    queue.current.push({ id, text, to: targetsRef.current });
     flush();
   }
 
@@ -159,11 +189,13 @@ export default function Room({ query, nav }) {
       queue.current.splice(0).forEach((i) => patch(i.id, { status: 'nokey', notice: detectNotice(i.text) }));
       return;
     }
-    const items = queue.current.splice(0, 6);
+    const key = queue.current[0].to.join(',');
+    const items = queue.current.filter((q) => q.to.join(',') === key).slice(0, 6);
+    queue.current = queue.current.filter((q) => !items.includes(q));
     inflight.current = true;
     const context = segsRef.current.filter((s) => s.status === 'done').slice(-3).map((s) => s.text);
     try {
-      const r = await post('/api/translate', { items: items.map(({ id, text }) => ({ id, text })), from: speaker.code, to: targets, context });
+      const r = await post('/api/translate', { items: items.map(({ id, text }) => ({ id, text })), from: speakerRef.current.code, to: items[0].to, context });
       for (const x of r.items) {
         const important = x.notice?.type === 'important';
         patch(x.id, (s) => ({
@@ -186,14 +218,14 @@ export default function Room({ query, nav }) {
       if (queue.current.length) setTimeout(flush, 150);
     }
   }
-  const retry = (seg) => { patch(seg.id, { status: 'pending' }); queue.current.push({ id: seg.id, text: seg.text, to: targets }); flush(); };
+  const retry = (seg) => { patch(seg.id, { status: 'pending' }); queue.current.push({ id: seg.id, text: seg.text, to: targetsRef.current }); flush(); };
   function appendTo(id, more) {
     const cur = segsRef.current.find((x) => x.id === id);
     if (!cur) return;
     const text = `${cur.text} ${more}`.trim();
     patch(id, { text, status: 'pending', notes: {} });
     queue.current = queue.current.filter((q) => q.id !== id);
-    queue.current.push({ id, text, to: targets });
+    queue.current.push({ id, text, to: targetsRef.current });
     flush();
   }
   const addAudio = (id, blob) => setAudio((m) => ({ ...m, [id]: URL.createObjectURL(blob) }));
@@ -203,6 +235,29 @@ export default function Room({ query, nav }) {
     if (!text) return;
     if (phaseRef.current === 'ready') { clock.current.start(); setPhase('live'); }
     addFinal({ id: 'typed-' + Date.now().toString(36), text, conf: 0.95, t: clock.current.now() });
+  }
+
+  /* ---------------- change languages mid-class ---------------- */
+  async function changeSpeaker(code) {
+    if (code === speakerCode) return;
+    speakerRef.current = speakerOf(code);
+    setSpeakerCode(code);
+    if (cap.current) {
+      const wasOn = phaseRef.current === 'live';
+      cap.current.stop();
+      cap.current = null;
+      if (wasOn) { await sleep(300); await start(); } // listen again, now in the new language
+    }
+  }
+  function changeTarget(code) {
+    if (code === mine) return;
+    targetsRef.current = [code];
+    setMine(code);
+    // translate what was already said into the new language (most recent first matters most)
+    const todo = segsRef.current.filter((s) => !s.unclear && !s.notes?.[code] && s.status !== 'pending').slice(-30);
+    if (aiRef.current === false || !todo.length) return;
+    todo.forEach((s) => { patch(s.id, { status: 'pending' }); queue.current.push({ id: s.id, text: s.text, to: [code] }); });
+    flush();
   }
 
   /* ---------------- listening ---------------- */
@@ -236,6 +291,10 @@ export default function Room({ query, nav }) {
   async function resume() {
     if (cap.current?.active) { setError(null); cap.current.resume(); clock.current.start(); setPhase('live'); } else await start();
   }
+  const micOnRef = useRef(resume);
+  micOnRef.current = resume;
+  const micOffRef = useRef(hold);
+  micOffRef.current = () => { if (phaseRef.current === 'live') hold(); };
 
   /* ---------------- doubts ---------------- */
   async function beforeVoice() {
@@ -266,7 +325,6 @@ export default function Room({ query, nav }) {
     try { a = await post('/api/ask', { question: q, lang: mine, segments: compact(segsRef.current), lessonId: lessonId.current, general: true }); }
     catch { a = { found: false, text: 'Could not reach the server. Please try again.' }; }
     setDoubts((d) => d.map((x) => (x.id === id ? { ...x, phase: 'done', answer: a } : x)));
-    if (!mutedRef.current && a.speak) speak(a.speak, a.speakLang || mine);
   }
   function jump(id) {
     const el = document.getElementById('seg-' + id);
@@ -281,7 +339,6 @@ export default function Room({ query, nav }) {
     try {
       const r = await post('/api/simplify', { text: seg.text, lang: mine });
       patch(seg.id, { simpler: r.text });
-      if (!mutedRef.current) speak(r.text, mine);
     } catch {
       patch(seg.id, { simpler: 'Simpler explanations need the AI key.' });
     }
@@ -302,10 +359,10 @@ export default function Room({ query, nav }) {
     const segs = compact(segsRef.current);
     if (!segs.length) { setFinishing(false); return; }
     let recap = null;
-    try { recap = await post('/api/recap', { segments: segs, to: targets }); } catch {}
+    try { recap = await post('/api/recap', { segments: segs, to: targetsRef.current }); } catch {}
     const l = {
       id: lessonId.current, course: touring ? 'Guided class' : 'My classes', title: recap?.title || 'Class',
-      date: new Date().toISOString().slice(0, 10), mode, from: speaker.code, to: targets, segments: segs, recap, quiz: null,
+      date: new Date().toISOString().slice(0, 10), mode, from: speakerRef.current.code, to: targetsRef.current, segments: segs, recap, quiz: null,
       doubts: doubts.filter((d) => d.phase === 'done' && d.answer?.via !== 'command').map((d) => ({ q: d.q, answer: { text: d.answer.text, found: d.answer.found, general: d.answer.general, citations: d.answer.citations || [] } })),
     };
     saveLesson(l);
@@ -327,7 +384,7 @@ export default function Room({ query, nav }) {
   const unclearRate = recent.length ? recent.filter((s) => s.unclear).length / recent.length : 0;
   const hearing = !recent.length ? null : unclearRate > 0.34 ? 'poor' : unclearRate > 0 ? 'fair' : 'good';
   const held = phase === 'paused';
-  const statusText = phase === 'ready' ? 'Not listening' : held ? 'Class on hold' : engine === 'whisper' && busy ? 'Listening · transcribing' : 'Listening';
+  const statusText = phase === 'ready' ? 'Not started' : held ? 'Mic off' : engine === 'whisper' && busy ? 'Mic on · transcribing' : 'Mic on · listening';
   const tabs = [
     ['doubts', 'Ask a doubt', 'hand', doubts.length],
     ['formulas', 'Formulas', 'sparkle', formulas.length],
@@ -348,6 +405,21 @@ export default function Room({ query, nav }) {
         <div className="rh-title">
           <b>{touring ? 'Guided class' : mode === 'online' ? 'Online class' : 'Offline class'}</b>
           <span>{speaker.label} <Icon name="arrow" size={12} /> {targets.map((l) => targetOf(l).label).join(' · ')}</span>
+        </div>
+        <div className="langpick">
+          <button className={'btn sm' + (langOpen ? ' on' : '')} onClick={() => setLangOpen((v) => !v)} aria-expanded={langOpen}><Icon name="globe" size={15} /> Languages</button>
+          {langOpen && (
+            <div className="lp-pop" role="dialog" aria-label="Change languages">
+              <label>Teacher speaks
+                <select value={speakerCode} onChange={(e) => changeSpeaker(e.target.value)}>{SPEAKERS.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</select>
+              </label>
+              <label>I want it in
+                <select value={mine} onChange={(e) => changeTarget(e.target.value)}>{TARGETS.filter((t) => t.status === 'ready' || ai !== false).map((t) => <option key={t.code} value={t.code}>{t.label} · {t.name}{t.status === 'beta' ? ' (beta)' : ''}</option>)}</select>
+              </label>
+              <p className="hint">Changes apply right away. Recent sentences are translated again into your new language.</p>
+              <button className="btn primary sm" onClick={() => setLangOpen(false)}>Done</button>
+            </div>
+          )}
         </div>
         {hearing && <span className={'hear ' + hearing} title="How clearly the class is being heard. Poor? Move closer to the teacher or away from fans and chatter.">Hearing: {hearing === 'good' ? 'Good' : hearing === 'fair' ? 'Fair' : 'Poor'}</span>}
         <div className={'pill st-' + (error ? 'error' : phase)} role="status" aria-live="polite">
@@ -391,7 +463,11 @@ export default function Room({ query, nav }) {
                     <>
                       <p className="g-role">{tour.i === 0 ? <>You are the <b>teacher</b> now. This screen is what your <b>student</b> sees, in {myLang.name}.</> : 'Speak this line, as the teacher:'}</p>
                       <div className="g-say"><span className="lbl">Say</span><p lang="hi">“{phrases[step.say]}”</p></div>
-                      <div className="g-status">{held ? <span>The class is on hold. <button className="link" onClick={resume}>Resume class</button> to speak.</span> : interim ? <span className="g-heard">Hearing: “{interim}”</span> : <span className="muted"><span className="live-dot" /> Listening for you…</span>}</div>
+                      <div className="g-status">
+                        {held
+                          ? <><button className="btn g-mic" onClick={resume}><Icon name="mic" size={15} /> Tap to speak</button><span className="muted">or hold <kbd>I</kbd> while you talk</span></>
+                          : interim ? <span className="g-heard"><span className="live-dot" /> Hearing: “{interim}”</span> : <span className="muted"><span className="live-dot" /> Mic on, speak now… <button className="link" onClick={hold}>Turn mic off</button></span>}
+                      </div>
                       {typing ? (
                         <form className="g-type" onSubmit={(e) => { e.preventDefault(); sayTyped(typed); setTyped(''); }}>
                           <input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type the sentence" autoFocus />
@@ -403,7 +479,7 @@ export default function Room({ query, nav }) {
                     </>
                   ) : (
                     <>
-                      <p className="g-role">Switch roles: you are the <b>student</b> now. Tap <b>Hold class</b>, then press and hold the mic on the right and ask:</p>
+                      <p className="g-role">Switch roles: you are the <b>student</b> now. Press and hold the purple mic under <b>Ask a doubt</b> (right) and ask, or type it there:</p>
                       <div className="g-say"><span className="lbl">Ask</span><p lang="hi">“{phrases.doubt}”</p></div>
                       <div className="g-alt"><button className="link" onClick={() => ask(phrases.doubt)}>Ask it for me</button><button className="link" onClick={nextStep}>Skip this step</button></div>
                     </>
@@ -426,6 +502,7 @@ export default function Room({ query, nav }) {
                   <span className="eyebrow"><Icon name="sparkle" size={13} /> Guided class · about 2 minutes</span>
                   <h1>You are the teacher.<br />This is your student’s screen.</h1>
                   <p className="wiz-sub">You will say five short lines. Watch each one turn into {myLang.name}, key terms, a formula card and homework. Then you switch roles and ask a doubt.</p>
+                  <p className="hint">The mic is only on when you want it: tap the mic button, double-press <kbd>I</kbd> to switch it on or off, or hold <kbd>I</kbd> while you talk.</p>
                   {mode === 'online' && <p className="hint">For this guide you speak into your microphone. In a real online class, choose “Share the class tab” in setup.</p>}
                 </>
               ) : (
@@ -459,7 +536,7 @@ export default function Room({ query, nav }) {
               </div>
               <div className={'interim' + (held ? ' paused' : '')} aria-live="off">
                 <span className="live-dot" />
-                {held ? <span>Class on hold: nothing is being captured. Ask your doubt, then Resume class.</span>
+                {held ? <span>Mic off: nothing is being recorded. Tap <b>Mic</b>, double-press <kbd>I</kbd>, or hold <kbd>I</kbd> to talk.</span>
                   : interim ? <span lang="hi">{interim}<i className="caret" /></span>
                   : <span className="muted">{engine === 'whisper' ? (busy ? 'Transcribing the last few seconds…' : 'Listening. Text appears every few seconds.') : 'Listening… start speaking.'}</span>}
               </div>
@@ -484,12 +561,12 @@ export default function Room({ query, nav }) {
 
       {phase !== 'ready' && (
         <footer className="classbar">
-          {phase === 'live'
-            ? <button className={'btn hold' + (step?.id === 'doubt' && !tour?.ok ? ' attention' : '')} onClick={hold}><Icon name="hand" size={16} /> Hold class</button>
-            : <button className="btn" onClick={resume}><Icon name="play" size={14} /> Resume class</button>}
+          <button className={'btn mic-toggle' + (phase === 'live' ? ' on' : '')} onClick={phase === 'live' ? hold : resume} aria-pressed={phase === 'live'}>
+            <span className="mt-dot" /><Icon name={phase === 'live' ? 'mic' : 'mute'} size={16} /> {phase === 'live' ? 'Mic on' : 'Mic off'}
+          </button>
+          <span className="kbd-hint">Double-press <kbd>I</kbd> · hold <kbd>I</kbd> to talk</span>
           <button className="btn" onClick={() => { const s = markLatest(); if (s) { setFlash(s.id); setTimeout(() => setFlash(null), 1500); } }} disabled={!segments.length}><span className="star">☆</span> Mark moment</button>
           <button className="btn ask-btn" onClick={() => { setTab('doubts'); document.querySelector('.side')?.scrollIntoView({ behavior: 'smooth' }); }}><Icon name="mic" size={15} /> Ask a doubt</button>
-          <button className={'icon-btn' + (muted ? ' on' : '')} onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn spoken answers on' : 'Mute spoken answers'} title={muted ? 'Spoken answers off' : 'Spoken answers on'}><Icon name={muted ? 'mute' : 'volume'} size={17} /></button>
           <button className={'btn end' + (step?.id === 'explore' ? ' attention' : '')} onClick={endClass}><Icon name="check" size={15} /> End class</button>
         </footer>
       )}
