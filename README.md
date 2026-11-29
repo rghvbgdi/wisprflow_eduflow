@@ -16,9 +16,30 @@ Without Docker (Node 20+): `cd server && npm i && npm start`, then `cd client &&
 
 Use **Chrome or Edge** for instant live text. Other browsers fall back to AI transcription automatically.
 
-## Try it in 60 seconds
+## Two ways in (home page)
 
-On the home page, click **Take the 60-second guided demo**. A simulated Hindi + English physics class plays (no microphone or key needed), and coach cards pause the class at each feature: live translation, the formula board, a worked example, an unclear passage, asking a doubt, and the revision kit.
+1. **Watch the 2-minute demo.** A fully automated walkthrough of a scripted Hindi + English physics class (simulated teacher audio, clearly labelled; no microphone or key needed). Captions explain each step as it happens, a tap ring shows every action, and you can pause or jump between chapters:
+   - live class
+   - formula board
+   - noisy room
+   - asking a doubt
+   - staying on track
+   - revision kit
+2. **Set up my class.** Four quick steps:
+   - where the class is (offline or online)
+   - what the teacher speaks
+   - what you want it in
+   - a **live mic check**, where you speak and see your words before the class starts
+
+   Then four short tips appear as you go and move on by themselves, and you are free to use it.
+
+**Optional natural narration for the demo:** accept the Orpheus TTS terms once at console.groq.com (playground, `canopylabs/orpheus-v1-english`), then run:
+
+```bash
+cd server && GROQ_API_KEY=your_key node scripts/make-demo-voice.mjs
+```
+
+This writes `client/public/demo/*.mp3`. Without these files the demo runs with captions only. It never uses the browser's robotic voice.
 
 ## The flow (real class)
 
@@ -28,12 +49,12 @@ On the home page, click **Take the 60-second guided demo**. A simulated Hindi + 
    - English terms heard in Devanagari are fixed (`फोर्स` → *force*).
    - Numbers and formulas are kept exact, and checked after translation.
 4. **Feature panels stay visible beside the class:**
-   - **Ask a doubt:** press **Hold class**, then *press and hold* the mic and speak, or type (formulas welcome), or tap a one-tap doubt such as "What did I miss in the last 2 minutes?". Answers come **from the class** with tappable timestamps. Doubts that were not taught get a clearly labelled **general explanation**, step by step for calculations. If browser recognition hears nothing, the recorded audio is sent to Whisper, so a question is never lost.
+   - **Ask a doubt:** press **Hold class**, then *press and hold* the mic and speak, or type (formulas welcome), or tap a one-tap doubt such as "What did I miss in the last 2 minutes?". The AI reads the class transcript for every kind of doubt (what did I miss, summarise, explain the example, where was X), and answers **from the class** with tappable timestamps. Doubts that were not taught get a clearly labelled **general explanation**, step by step for calculations. If browser recognition hears nothing, the recorded audio is sent to Whisper, so a question is never lost.
    - **Formula board:** every formula the teacher states, *even in words* ("force equals mass into acceleration"), is pinned with what each symbol means, its unit, and every place it was used: introduced, rearranged (`a = F / m`), and worked examples (`F = 5 × 2 = 10 N`), each linked to the moment.
    - **Key terms**, with a meaning on tap.
    - **Marked ☆** important moments.
 5. **On every sentence:** Mark ☆, Listen, **I'm lost** (simpler explanation), and Replay audio for unclear passages.
-6. **Hearing meter** (Good / Fair / Poor) for noisy classrooms. A **"Try these" checklist** guides first-time users.
+6. **Hearing meter** (Good / Fair / Poor) for noisy classrooms.
 7. **End class: the revision kit.** You get:
    - a recap and key terms in each language
    - a **formula sheet**

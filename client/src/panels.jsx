@@ -43,7 +43,7 @@ export function DoubtPanel({ live, held, onHold, onResume, doubts, onAsk, rec, w
   );
 }
 
-function DoubtCard({ d, lang, onJump }) {
+export function DoubtCard({ d, lang, onJump }) {
   if (d.phase === 'processing') return <div className="doubt processing"><div className="dots"><i /><i /><i /></div><div><b>Looking through the class…</b><p className="q">“{d.q}”</p></div></div>;
   const a = d.answer || {};
   const byTime = new Map((a.citations || []).map((c) => [c.time, c.segId]));

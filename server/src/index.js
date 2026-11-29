@@ -25,7 +25,7 @@ app.get('/api/status', (_req, res) => {
 app.get('/api/sample', (_req, res) => {
   const [past, live] = seedLessons();
   res.json({
-    live: { title: live.title, subject: 'Class 10 Physics', lines: live.demoScript, quiz: SAMPLE_QUIZ },
+    live: { title: live.title, subject: 'Class 10 Physics', lines: live.demoScript, quiz: SAMPLE_QUIZ, recap: { title: live.title, summary: live.demoRecap, keyTerms: live.demoKeyTerms.map((k) => ({ term: k.term, meaning: { en: k.en, hi: k.hi } })), via: 'sample' } },
     past: {
       id: 'sample-newton-1', sample: true, course: 'Class 10 Physics', title: past.title, date: past.date, mode: 'offline', from: 'hinglish', to: ['hi', 'en'],
       segments: past.segments,

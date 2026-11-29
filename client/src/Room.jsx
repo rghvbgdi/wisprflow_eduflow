@@ -4,7 +4,7 @@ import { get, post } from './api.js';
 import { LiveCapture, Clock, srSupported, abortListening, speak, stopSpeaking } from './engine.js';
 import { speakerOf, targetOf, TARGETS } from './langs.js';
 import { Row } from './ui.jsx';
-import { DoubtPanel, FormulaBoard, TermsPanel, MarksPanel, Checklist } from './panels.jsx';
+import { DoubtPanel, FormulaBoard, TermsPanel, MarksPanel } from './panels.jsx';
 import { formulaBoard, detectFormula } from './formula.js';
 import { saveLesson } from './lessons.js';
 import Coach from './Coach.jsx';
@@ -16,10 +16,10 @@ const ERR = {
   CAPTURE_FAILED: 'Could not start capturing audio.',
   NO_TAB_AUDIO: 'No audio was shared. Choose the tab your class is playing in and switch on “Share tab audio”.',
   TAB_ENDED: 'The shared tab stopped sharing audio.',
-  KEY_NOT_SET: 'Listening to a browser tab needs the AI key, which is not set on this server. Use the microphone instead, or play the sample class.',
+  KEY_NOT_SET: 'Listening to a browser tab needs the AI key, which is not set on this server. Use the microphone instead.',
   LANG_UNSUPPORTED: 'This browser cannot recognise that language. Please use Chrome.',
-  NO_SR: 'This browser has no live speech recognition and the AI key is not set. Please open this page in Chrome or Edge, or play the sample class.',
-  SR_SILENT: 'This browser’s speech recognition is not responding (this happens in Brave and some Chromium browsers). Please open this page in Chrome or Edge, or play the sample class.',
+  NO_SR: 'This browser has no live speech recognition and the AI key is not set. Please open this page in Chrome or Edge.',
+  SR_SILENT: 'This browser’s speech recognition is not responding (this happens in Brave and some Chromium browsers). Please open this page in Chrome or Edge.',
 };
 const SOFT = {
   SR_NETWORK: 'Speech recognition lost its connection for a moment. Still listening…',
@@ -37,18 +37,13 @@ const command = (q) => {
 };
 const compact = (segs) => segs.map(({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, marked }) => ({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, marked }));
 
-/* ---------- guided demo ---------- */
-const TOUR = [
-  { id: 'welcome', center: true, title: 'Welcome! A 60-second guided demo', body: 'You will follow a Hindi + English physics class (simulated audio, no microphone needed) and see how EduFlow helps a student follow it live, understand every formula, ask doubts and revise.', action: 'Start the class' },
-  { id: 'live', target: '[data-tour=transcript]', title: 'Live class, in your language', body: 'Words appear while the teacher speaks: Hindi words in orange, English words in blue. A moment later each sentence appears in Hindi and in English, side by side for classmates who prefer different languages.', action: 'Continue the class' },
-  { id: 'formula', target: '[data-tour=formulas]', tab: 'formulas', title: 'Formula spotted!', body: 'The teacher said “force equals mass into acceleration”. EduFlow pinned F = m × a to the Formula board, with what F, m and a mean and their units.', action: 'Continue the class' },
-  { id: 'example', target: '[data-tour=formulas] .fcard', tab: 'formulas', title: 'Worked example, linked to its formula', body: 'The teacher just put numbers in: F = 5 × 2 = 10 N. It is listed under the same formula with its time. Tap any time to jump back to that moment of the class.', action: 'Continue the class' },
-  { id: 'unclear', target: '.seg-row.unclear', title: 'Noisy moment: not guessed', body: 'Students at the back made noise. EduFlow marks this sentence as unclear and does not invent a translation. In a real class you can replay the audio of that moment.', action: 'Next' },
-  { id: 'doubt', target: '[data-tour=doubts]', tab: 'doubts', title: 'Got a doubt? Hold the class', body: 'The class is on hold now. Tap the glowing question, or press and hold the mic and speak, or type your own doubt (formulas welcome).', wait: 'Waiting for your doubt…' },
-  { id: 'answer', target: '.thread .doubt', tab: 'doubts', title: 'Answered from the class', body: 'The answer uses only what the teacher said, with times you can tap to check. If something was not taught, you get a clearly labelled general explanation instead.', action: 'Resume the class' },
-  { id: 'end', target: '.classbar .btn.end', title: 'Class over: get your revision kit', body: 'Tap End class to get a recap, a formula sheet, practice questions made from this class, and notes you can download.', wait: 'Tap “End class” below' },
+/* ---------- quick tips: short, advance by themselves as the user does each thing ---------- */
+const TIPS = [
+  { id: 'speak', target: '[data-tour=transcript]', title: 'Talk, or let the teacher talk', body: 'Words appear live at the bottom. Each finished sentence moves up with its translation beside it.' },
+  { id: 'formula', target: '[data-tour=tab-formulas]', title: 'Formulas get pinned', body: 'Say a formula, like “F equals m into a”. It lands on the Formula board with what each symbol means and its unit.' },
+  { id: 'doubt', target: '.classbar .btn.hold', title: 'Got a doubt? Hold the class', body: 'Tap Hold class, then press and hold the mic under “Ask a doubt” and speak, or type. Answers come from your class.' },
+  { id: 'end', target: '.classbar .btn.end', title: 'Finish with a revision kit', body: 'Tap End class for a recap, formula sheet, practice quiz and notes you can download.' },
 ];
-const CHECKPOINT = { s1: 'live', s4: 'formula', s8: 'example', s9: 'unclear' };
 
 export default function Room({ query, nav }) {
   const mode = query.mode === 'online' ? 'online' : 'offline';
@@ -58,14 +53,12 @@ export default function Room({ query, nav }) {
     return t.length ? t : ['hi'];
   }, [query.to]);
   const mine = targets[0];
-  const guidedQuery = !!query.guided;
-  const pace = query.fast ? 0.12 : guidedQuery ? 0.75 : 1;
+  const doubtRec = mine === 'en' ? (speaker.code === 'en' ? 'en-IN' : 'hi-IN') : mine === 'hi' ? 'hi-IN' : targetOf(mine).rec; // Hinglish doubts are recognised best as hi-IN
+  const doubtWhisper = doubtRec === 'en-IN' ? 'en' : doubtRec === 'hi-IN' ? 'hi' : '';
 
   const [ai, setAi] = useState(null);
   const [phase, setPhase] = useState('ready'); // ready | live | paused | ended
-  const [source, setSource] = useState(mode === 'online' ? 'tab' : 'mic');
-  const [sample, setSample] = useState(false);
-  const [sampleDone, setSampleDone] = useState(false);
+  const [source, setSource] = useState(query.src === 'mic' || query.src === 'tab' ? query.src : mode === 'online' ? 'tab' : 'mic');
   const [segments, setSegments] = useState([]);
   const [interim, setInterim] = useState('');
   const [level, setLevel] = useState(0);
@@ -74,16 +67,13 @@ export default function Room({ query, nav }) {
   const [busy, setBusy] = useState(0);
   const [engine, setEngine] = useState(null);
   const [muted, setMuted] = useState(false);
-  const [hearTeacher, setHearTeacher] = useState(true);
   const [flash, setFlash] = useState(null);
   const [doubts, setDoubts] = useState([]);
   const [tab, setTab] = useState('doubts');
-  const [showList, setShowList] = useState(!guidedQuery);
   const [lesson, setLesson] = useState(null);
   const [finishing, setFinishing] = useState(false);
   const [audio, setAudio] = useState({});
-  const [guided, setGuided] = useState(guidedQuery);
-  const [tour, setTour] = useState(guidedQuery ? 'welcome' : null);
+  const [tip, setTip] = useState(query.tips ? 0 : null);
 
   const clock = useRef(new Clock());
   const cap = useRef(null);
@@ -96,28 +86,28 @@ export default function Room({ query, nav }) {
   const aiRef = useRef(null);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
-  const hearRef = useRef(hearTeacher);
-  hearRef.current = hearTeacher;
-  const guidedRef = useRef(guided);
-  guidedRef.current = guided;
-  const tourRef = useRef(tour);
-  tourRef.current = tour;
-  const sampleData = useRef(null);
-  const sampleState = useRef(null);
   const listRef = useRef(null);
   const nearBottom = useRef(true);
   const lessonId = useRef('l' + Date.now().toString(36));
 
   useEffect(() => {
     get('/api/status').then((d) => { aiRef.current = d.ai.configured; setAi(d.ai.configured); }).catch(() => setAi(false));
-    return () => { cap.current?.stop(); if (sampleState.current) sampleState.current.cancelled = true; stopSpeaking(); abortListening(); };
+    return () => { cap.current?.stop(); stopSpeaking(); abortListening(); };
   }, []);
+  // quick tips move on by themselves once the user has done the thing
+  useEffect(() => {
+    if (tip === null || tip >= TIPS.length) return undefined;
+    const done = [segments.some((x) => x.status === 'done'), segments.some((x) => x.formula && !x.unclear), doubts.some((d) => d.phase === 'done' && d.answer?.via !== 'command'), false][tip];
+    if (!done) return undefined;
+    const t = setTimeout(() => setTip((x) => (x === tip ? x + 1 : x)), 1500);
+    return () => clearTimeout(t);
+  }, [tip, segments, doubts]);
+
+  // scroll only when a sentence is finished (the live line sits below the list, so words never move the list)
   useEffect(() => {
     const el = listRef.current;
-    if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
-  }, [segments.length, interim]);
-
-  const goTour = (id) => { const s = TOUR.find((x) => x.id === id); if (s?.tab) setTab(s.tab); setTour(id); };
+    if (el && nearBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [segments.length]);
 
   /* ---------------- translation pipeline: one request in flight, sentences batched ---------------- */
   const patch = (id, p) => setSegments((ss) => ss.map((s) => (s.id === id ? { ...s, ...(typeof p === 'function' ? p(s) : p) } : s)));
@@ -125,7 +115,6 @@ export default function Room({ query, nav }) {
   function addFinal({ id, text, conf, t, unclear, preset }) {
     const low = !preset && conf > 0 && conf < 0.45; // the recogniser itself was unsure
     const isUnclear = !!unclear || low;
-    // The sample class ships with checked English and Hindi; any other language goes to the AI.
     const notes = preset ? Object.fromEntries(targets.filter((l) => preset.notes?.[l]).map((l) => [l, preset.notes[l]])) : {};
     const need = isUnclear ? [] : targets.filter((l) => !notes[l]);
     const status = isUnclear ? 'unclear' : need.length ? 'pending' : 'done';
@@ -185,7 +174,6 @@ export default function Room({ query, nav }) {
   async function start() {
     setError(null);
     setSoft(null);
-    if (sampleState.current) { sampleState.current.cancelled = true; clearTimeout(sampleState.current.timer); stopSpeaking(); setSample(false); setSampleDone(false); }
     const useBrowser = source === 'mic' && srSupported();
     if (!useBrowser && aiRef.current === false) { setError(source === 'tab' ? 'KEY_NOT_SET' : 'NO_SR'); return; }
     const c = new LiveCapture({
@@ -205,65 +193,13 @@ export default function Room({ query, nav }) {
     clock.current.start();
     setPhase('live');
   }
-  const sampleOn = () => !!sampleState.current && !sampleState.current.cancelled;
   function hold() {
-    if (sampleOn()) { sampleState.current.paused = true; clearTimeout(sampleState.current.timer); stopSpeaking(); setInterim(''); }
     cap.current?.pause();
     clock.current.pause();
     setPhase('paused');
   }
   async function resume() {
-    if (sampleOn()) {
-      if (sampleState.current.done) return;
-      sampleState.current.paused = false;
-      clock.current.start();
-      setPhase('live');
-      nextLine();
-      return;
-    }
     if (cap.current?.active) { setError(null); cap.current.resume(); clock.current.start(); setPhase('live'); } else await start();
-  }
-
-  /* ---------------- sample class (simulated teacher) ---------------- */
-  async function playSample() {
-    setError(null);
-    cap.current?.stop();
-    cap.current = null;
-    try { sampleData.current = sampleData.current || (await get('/api/sample')).live; } catch { setError('CAPTURE_FAILED'); return; }
-    queue.current = [];
-    setSegments([]);
-    setSample(true);
-    setSampleDone(false);
-    setEngine('sample');
-    clock.current.reset();
-    clock.current.start();
-    sampleState.current = { i: 0, paused: false, cancelled: false };
-    setPhase('live');
-    nextLine();
-  }
-  function nextLine() {
-    const st = sampleState.current;
-    if (!st || st.paused || st.cancelled) return;
-    if (st.checkpoint) { const id = st.checkpoint; st.checkpoint = null; hold(); goTour(id); return; }
-    const line = sampleData.current.lines[st.i];
-    if (!line) { st.done = true; setSampleDone(true); hold(); if (guidedRef.current) goTour('end'); return; }
-    const words = line.text.split(/\s+/);
-    let k = 0;
-    if (hearRef.current && !mutedRef.current) speak(line.text, 'hi', { rate: 1.08 });
-    const step = () => {
-      if (st.paused || st.cancelled) return;
-      k += 1;
-      setInterim(words.slice(0, k).join(' '));
-      if (k < words.length) { st.timer = setTimeout(step, 210 * pace); return; }
-      st.timer = setTimeout(() => {
-        setInterim('');
-        addFinal({ id: `sample-${line.id}`, text: line.text, conf: line.conf, t: line.t, unclear: line.unclear, preset: line });
-        if (guidedRef.current && CHECKPOINT[line.id]) st.checkpoint = CHECKPOINT[line.id];
-        st.i += 1;
-        st.timer = setTimeout(nextLine, 900 * pace);
-      }, 300 * pace);
-    };
-    st.timer = setTimeout(step, 250 * pace);
   }
 
   /* ---------------- doubts ---------------- */
@@ -296,7 +232,6 @@ export default function Room({ query, nav }) {
     catch { a = { found: false, text: 'Could not reach the server. Please try again.' }; }
     setDoubts((d) => d.map((x) => (x.id === id ? { ...x, phase: 'done', answer: a } : x)));
     if (!mutedRef.current && a.speak) speak(a.speak, a.speakLang || mine);
-    if (tourRef.current === 'doubt') setTimeout(() => goTour('answer'), 400);
   }
   function jump(id) {
     const el = document.getElementById('seg-' + id);
@@ -322,12 +257,11 @@ export default function Room({ query, nav }) {
   async function endClass() {
     cap.current?.stop();
     cap.current = null;
-    if (sampleState.current) { sampleState.current.cancelled = true; clearTimeout(sampleState.current.timer); }
     stopSpeaking();
     abortListening();
     clock.current.pause();
     setInterim('');
-    setTour(null);
+    setTip(null);
     setPhase('ended');
     setFinishing(true);
     for (let i = 0; i < 30 && (inflight.current || queue.current.length); i++) await sleep(200);
@@ -335,13 +269,9 @@ export default function Room({ query, nav }) {
     if (!segs.length) { setFinishing(false); return; }
     let recap = null;
     try { recap = await post('/api/recap', { segments: segs, to: targets }); } catch {}
-    const qlang = ['en', 'hi'].includes(mine) ? mine : 'en';
-    const quiz = sample && sampleData.current?.quiz
-      ? { lang: qlang, questions: sampleData.current.quiz.map((q) => ({ q: q.q[qlang], options: q.options[qlang], answer: q.answer, explain: q.explain[qlang], segId: 'sample-' + q.segId })) }
-      : null;
     const l = {
-      id: lessonId.current, course: sample ? 'Sample classes' : 'My classes', title: recap?.title || (sample ? sampleData.current?.title : 'Class'),
-      date: new Date().toISOString().slice(0, 10), mode, from: speaker.code, to: targets, simulated: sample, segments: segs, recap, quiz,
+      id: lessonId.current, course: 'My classes', title: recap?.title || 'Class',
+      date: new Date().toISOString().slice(0, 10), mode, from: speaker.code, to: targets, segments: segs, recap, quiz: null,
       doubts: doubts.filter((d) => d.phase === 'done' && d.answer?.via !== 'command').map((d) => ({ q: d.q, answer: { text: d.answer.text, found: d.answer.found, general: d.answer.general, citations: d.answer.citations || [] } })),
     };
     saveLesson(l);
@@ -353,7 +283,7 @@ export default function Room({ query, nav }) {
   if (phase === 'ended') {
     if (finishing) return <div className="center-page"><div className="dots big" aria-hidden><i /><i /><i /></div><h2>Saving your class and preparing your revision kit…</h2></div>;
     if (!lesson) return <div className="center-page"><h2>Nothing was captured in this class.</h2><button className="btn primary" onClick={() => nav('/')}>Start again</button></div>;
-    return <LessonReview lesson={lesson} audio={audio} nav={nav} justEnded guided={guided} />;
+    return <LessonReview lesson={lesson} audio={audio} nav={nav} justEnded />;
   }
 
   const formulas = formulaBoard(segments);
@@ -363,21 +293,7 @@ export default function Room({ query, nav }) {
   const unclearRate = recent.length ? recent.filter((s) => s.unclear).length / recent.length : 0;
   const hearing = !recent.length ? null : unclearRate > 0.34 ? 'poor' : unclearRate > 0 ? 'fair' : 'good';
   const held = phase === 'paused';
-  const statusText = phase === 'ready' ? 'Not listening' : held ? (sampleDone ? 'Class finished' : 'Class on hold') : sample ? 'Sample class playing' : engine === 'whisper' && busy ? 'Listening · transcribing' : 'Listening';
-  const checklist = [
-    { label: sample ? 'Watch the sample class (or start a real one)' : 'Start, and speak a sentence (mix Hindi and English)', done: segments.length > 0 },
-    { label: 'Say a formula, e.g. “F equals m into a”', done: formulas.length > 0 },
-    { label: 'Hold the class and ask a doubt', done: doubts.some((d) => d.phase === 'done' && d.answer?.via !== 'command') },
-    { label: 'Mark an important moment ☆', done: marked.length > 0 },
-    { label: 'End class: recap, formula sheet, practice quiz', done: false },
-  ];
-  const tourIdx = TOUR.findIndex((s) => s.id === tour);
-  const tourNext = () => {
-    if (tour === 'welcome') { setTour(null); playSample(); }
-    else if (tour === 'unclear') goTour('doubt');
-    else { setTour(null); resume(); }
-  };
-  const skipTour = () => { setGuided(false); setTour(null); setShowList(true); if (sample && phaseRef.current === 'paused' && !sampleDone) resume(); };
+  const statusText = phase === 'ready' ? 'Not listening' : held ? 'Class on hold' : engine === 'whisper' && busy ? 'Listening · transcribing' : 'Listening';
   const tabs = [
     ['doubts', 'Ask a doubt', 'hand', doubts.length],
     ['formulas', 'Formulas', 'sparkle', formulas.length],
@@ -390,41 +306,36 @@ export default function Room({ query, nav }) {
       <header className="room-head">
         <button className="icon-btn" onClick={() => nav('/')} aria-label="Back"><Icon name="back" size={18} /></button>
         <div className="rh-title">
-          <b>{sample ? 'Sample class · Class 10 Physics' : mode === 'online' ? 'Online class' : 'Offline class'}</b>
+          <b>{mode === 'online' ? 'Online class' : 'Offline class'}</b>
           <span>{speaker.label} <Icon name="arrow" size={12} /> {targets.map((l) => targetOf(l).label).join(' · ')}</span>
         </div>
         {hearing && <span className={'hear ' + hearing} title="How clearly the class is being heard. Poor? Move closer to the teacher or away from fans and chatter.">Hearing: {hearing === 'good' ? 'Good' : hearing === 'fair' ? 'Fair' : 'Poor'}</span>}
         <div className={'pill st-' + (error ? 'error' : phase)} role="status" aria-live="polite">
           <span className="dot" />
-          {phase === 'live' && !sample && <span className="lvl" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} style={{ height: 4 + Math.min(14, level * 120 * (1 + i * 0.4)) }} />)}</span>}
+          {phase === 'live' && <span className="lvl" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} style={{ height: 4 + Math.min(14, level * 120 * (1 + i * 0.4)) }} />)}</span>}
           {error ? 'Microphone unavailable' : statusText}
         </div>
       </header>
 
-      {sample && <div className="note-bar"><Icon name="film" size={14} /> Sample class with simulated teacher audio. No microphone in use.</div>}
       {error && (
         <div className="banner error" role="alert">
           {ERR[error] || 'Something went wrong with the audio.'}
           <div className="row">
             {!['KEY_NOT_SET', 'NO_SR', 'SR_SILENT'].includes(error) && <button className="btn sm" onClick={start}>Try again</button>}
             {mode === 'online' && source === 'tab' && srSupported() && <button className="btn sm" onClick={() => { setSource('mic'); setError(null); }}>Use microphone instead</button>}
-            <button className="btn sm" onClick={playSample}>Play the sample class</button>
+            <button className="btn sm" onClick={() => nav('/demo')}>Watch the demo instead</button>
           </div>
         </div>
       )}
       {soft && <div className="banner soft">{soft}</div>}
-      {ai === false && !sample && <div className="banner soft">The AI key is not set on this server, so you will see live text but not translations. The sample class includes translations.</div>}
+      {ai === false && <div className="banner soft">The AI key is not set on this server, so you will see live text but not translations, formulas or AI answers. The demo shows the full experience.</div>}
 
       <div className="room-body">
         <section className="stage-col" data-tour="transcript">
           {phase === 'ready' && segments.length === 0 ? (
             <div className="ready">
               <h1>{source === 'tab' ? 'Share the tab your class is in' : 'Ready when your class is'}</h1>
-              <ol className="howto">
-                <li><span className="n">1</span><div><b>{source === 'tab' ? 'Press Start and pick the class tab' : 'Press Start and keep your phone near the teacher'}</b><span>{source === 'tab' ? 'Choose the Meet, Zoom or YouTube tab and switch on “Share tab audio”.' : 'Or just speak yourself to try it. Hindi, English or both in one sentence.'}</span></div></li>
-                <li><span className="n">2</span><div><b>Read every sentence in {targets.map((l) => targetOf(l).name).join(' + ')}</b><span>Formulas go to the <b>Formula board</b> with their meaning and worked examples →</span></div></li>
-                <li><span className="n">3</span><div><b>Hold the class anytime to ask a doubt</b><span>Speak or type. Answers come from the class with the time it was said →</span></div></li>
-              </ol>
+              <p className="wiz-sub">{source === 'tab' ? 'Press Start, pick the Meet, Zoom or YouTube tab, and switch on “Share tab audio”.' : `Press Start and talk, or keep this device near the teacher. Every sentence appears in ${targets.map((l) => targetOf(l).name).join(' and ')}.`}</p>
               <button className="startbtn" onClick={start}>
                 <span className="orb"><span className="ring" /><span className="ring r2" /><Icon name={source === 'tab' ? 'laptop' : 'mic'} size={28} /></span>
                 <span><b>{source === 'tab' ? 'Share class tab' : 'Start listening'}</b><small>{source === 'tab' ? 'Text appears every few seconds' : 'Words appear as they are spoken'}</small></span>
@@ -436,10 +347,6 @@ export default function Room({ query, nav }) {
                 </div>
               )}
               {source === 'mic' && !srSupported() && <p className="hint">This browser has no live recognition, so text will appear every few seconds via the AI. Chrome or Edge give instant text.</p>}
-              <div className="alt-row">
-                <button className="link" onClick={playSample}><Icon name="film" size={15} /> No microphone? Play a sample class</button>
-                <button className="link" onClick={() => nav(`/room?mode=offline&from=hinglish&to=${targets.join(',')}&guided=1`)}><Icon name="sparkle" size={15} /> Take the 60-second guided demo</button>
-              </div>
             </div>
           ) : (
             <>
@@ -450,20 +357,19 @@ export default function Room({ query, nav }) {
               </div>
               <div className="list" ref={listRef} onScroll={(e) => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
                 {segments.map((s) => <Row key={s.id} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} />)}
-                {phase === 'live' && (
-                  <div className="interim" aria-live="off">
-                    <span className="live-dot" />
-                    {interim ? <span lang="hi">{interim}<i className="caret" /></span> : <span className="muted">{sample ? '…' : engine === 'whisper' ? (busy ? 'Transcribing the last few seconds…' : 'Listening. Text appears every few seconds.') : 'Listening… start speaking.'}</span>}
-                  </div>
-                )}
-                {held && <div className="interim paused">{sampleDone ? 'The sample class has finished. Ask a doubt on the right, or tap End class for your revision kit.' : 'Class on hold: nothing is being captured. Ask your doubt, then Resume class.'}</div>}
+                {!segments.length && phase === 'live' && <p className="empty-note">Start talking. Finished sentences appear here with their translation.</p>}
+              </div>
+              <div className={'interim' + (held ? ' paused' : '')} aria-live="off">
+                <span className="live-dot" />
+                {held ? <span>Class on hold: nothing is being captured. Ask your doubt, then Resume class.</span>
+                  : interim ? <span lang="hi">{interim}<i className="caret" /></span>
+                  : <span className="muted">{engine === 'whisper' ? (busy ? 'Transcribing the last few seconds…' : 'Listening. Text appears every few seconds.') : 'Listening… start speaking.'}</span>}
               </div>
             </>
           )}
         </section>
 
         <aside className="side">
-          {showList && !guided && <Checklist items={checklist} onClose={() => setShowList(false)} />}
           <div className="tabs" role="tablist">
             {tabs.map(([id, label, icon, n]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} data-tour={'tab-' + id} onClick={() => setTab(id)}>
@@ -471,7 +377,7 @@ export default function Room({ query, nav }) {
               </button>
             ))}
           </div>
-          {tab === 'doubts' && <DoubtPanel live={phase === 'live'} held={held && !sampleDone} onHold={hold} onResume={resume} doubts={doubts} onAsk={ask} rec={targetOf(mine).rec} whisperLang={['hi', 'en'].includes(mine) ? mine : ''} beforeVoice={beforeVoice} onJump={jump} lang={mine} canHold={phase !== 'ready'} guidedChip={tour === 'doubt'} />}
+          {tab === 'doubts' && <DoubtPanel live={phase === 'live'} held={held} onHold={hold} onResume={resume} doubts={doubts} onAsk={ask} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onJump={jump} lang={mine} canHold={phase !== 'ready'} />}
           {tab === 'formulas' && <FormulaBoard formulas={formulas} lang={mine} onJump={jump} onAsk={(q) => ask(q)} />}
           {tab === 'terms' && <TermsPanel terms={terms} lang={mine} />}
           {tab === 'marked' && <MarksPanel marked={marked} lang={mine} onJump={jump} onUnmark={toggleMark} />}
@@ -482,16 +388,17 @@ export default function Room({ query, nav }) {
         <footer className="classbar">
           {phase === 'live'
             ? <button className="btn hold" onClick={hold}><Icon name="hand" size={16} /> Hold class</button>
-            : <button className="btn" onClick={resume} disabled={sampleDone}><Icon name="play" size={14} /> Resume class</button>}
+            : <button className="btn" onClick={resume}><Icon name="play" size={14} /> Resume class</button>}
           <button className="btn" onClick={() => { const s = markLatest(); if (s) { setFlash(s.id); setTimeout(() => setFlash(null), 1500); } }} disabled={!segments.length}><span className="star">☆</span> Mark moment</button>
           <button className="btn ask-btn" onClick={() => { setTab('doubts'); document.querySelector('.side')?.scrollIntoView({ behavior: 'smooth' }); }}><Icon name="mic" size={15} /> Ask a doubt</button>
-          {sample && <label className="switch tiny"><input type="checkbox" checked={hearTeacher} onChange={(e) => { setHearTeacher(e.target.checked); if (!e.target.checked) stopSpeaking(); }} /><span className="track" /> Teacher voice</label>}
           <button className={'icon-btn' + (muted ? ' on' : '')} onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn spoken answers on' : 'Mute spoken answers'} title={muted ? 'Spoken answers off' : 'Spoken answers on'}><Icon name={muted ? 'mute' : 'volume'} size={17} /></button>
           <button className="btn end" onClick={endClass}><Icon name="check" size={15} /> End class</button>
         </footer>
       )}
 
-      {tour && <Coach step={TOUR[tourIdx]} index={tourIdx} total={TOUR.length + 4} onNext={tourNext} onSkip={skipTour} />}
+      {tip !== null && phase !== 'ready' && tip < TIPS.length && (
+        <Coach step={{ ...TIPS[tip], action: tip === TIPS.length - 1 ? 'Got it, let me use it' : 'Got it' }} index={tip} total={TIPS.length} label="Quick tips" skipLabel="Hide tips" side="right" onNext={() => setTip(tip + 1)} onSkip={() => setTip(null)} />
+      )}
     </div>
   );
 }

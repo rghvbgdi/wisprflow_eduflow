@@ -7,15 +7,6 @@ import { Row, mmss } from './ui.jsx';
 import { DoubtPanel, FormulaBoard, MarksPanel } from './panels.jsx';
 import { formulaBoard, pick, TYPE_LABEL } from './formula.js';
 import { searchLessons, saveLesson } from './lessons.js';
-import Coach from './Coach.jsx';
-
-const REVIEW_TOUR = [
-  { id: 'sheet', target: '[data-tour=sheet]', title: 'Your formula sheet', body: 'Every formula from the class with what each symbol means, its units, and the worked examples. Tap a time to jump to that part of the class.', action: 'Next' },
-  { id: 'quiz', target: '[data-tour=quiz]', title: 'Practice questions from this class', body: 'Exam-style questions made only from what the teacher said. Pick an answer to check yourself; each one links to the moment it was taught.', action: 'Next' },
-  { id: 'notes', target: '[data-tour=notes]', title: 'Take your notes anywhere', body: 'Download the recap, formula sheet, key terms, marked moments and your doubts as a text file, or print them.', action: 'Next' },
-  { id: 'done', center: true, title: 'That’s EduFlow. Now try it for real', body: 'Start an Offline class and speak: mix Hindi and English, say a formula like “F equals m into a”, hold the class and ask a doubt, then end the class.', action: 'Start a real class' },
-];
-export const REVIEW_TOUR_LEN = REVIEW_TOUR.length;
 
 function notesText(lesson, lang, formulas) {
   const L = [];
@@ -94,7 +85,7 @@ function Quiz({ lesson, lang, onJump, onSave }) {
 }
 
 /** Revision view for a finished or saved lesson. */
-export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnded, jumpTo, guided }) {
+export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnded, jumpTo, noSave }) {
   const [lesson, setLesson] = useState(lesson0);
   const targets = lesson.to?.length ? lesson.to : ['en'];
   const [lang, setLang] = useState(targets[0]);
@@ -103,7 +94,6 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
   const [hits, setHits] = useState(null);
   const [hearing, setHearing] = useState(false);
   const [flash, setFlash] = useState(null);
-  const [tour, setTour] = useState(guided ? 0 : null);
   const segs = lesson.segments || [];
   const dur = segs.length ? segs[segs.length - 1].t : 0;
   const recap = lesson.recap;
@@ -112,7 +102,7 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
   useEffect(() => () => { stopSpeaking(); abortListening(); }, []);
   useEffect(() => { if (jumpTo) setTimeout(() => jump(jumpTo), 300); }, [jumpTo]);
 
-  const update = (patch) => setLesson((l) => { const n = { ...l, ...patch }; saveLesson(n); return n; });
+  const update = (patch) => setLesson((l) => { const n = { ...l, ...patch }; if (!noSave) saveLesson(n); return n; });
   function jump(id) {
     const el = document.getElementById('seg-' + id);
     if (!el) return;
@@ -165,7 +155,7 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
         </div>
       </div>
 
-      {justEnded && <p className="saved-note"><Icon name="check" size={15} /> Class ended and saved in this browser under “{lesson.course}”. Here is your revision kit.</p>}
+      {justEnded && <p className="saved-note"><Icon name="check" size={15} /> {noSave ? 'Class ended. Here is the revision kit.' : `Class ended and saved in this browser under “${lesson.course}”. Here is your revision kit.`}</p>}
       <h1 className="rv-title">{recap?.title || lesson.title}</h1>
       <p className="hint">{lesson.date} · {mmss(dur)} · {lesson.mode === 'online' ? 'Online' : 'Offline'} class · spoken in {speakerOf(lesson.from).label}{lesson.simulated || lesson.sample ? ' · sample (simulated audio)' : ''}</p>
 
@@ -232,7 +222,6 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
         {segs.map((s) => <Row key={s.id} seg={{ ...s, status: s.unclear ? 'unclear' : Object.keys(s.notes || {}).length ? 'done' : 'nokey' }} targets={targets} audio={audio[s.id]} onMark={toggleMark} flash={flash === s.id} />)}
       </section>
 
-      {tour !== null && <Coach step={REVIEW_TOUR[tour]} index={8 + tour} total={8 + REVIEW_TOUR.length} onNext={() => (tour === REVIEW_TOUR.length - 1 ? (setTour(null), nav('/?start=offline')) : setTour(tour + 1))} onSkip={() => setTour(null)} />}
     </div>
   );
 }

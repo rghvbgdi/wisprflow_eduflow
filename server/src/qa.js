@@ -173,12 +173,12 @@ STRICT RULES:
 - Use ONLY the transcript provided. Never add lesson facts from your own knowledge. If the transcript does not contain the answer, set "found": false and do not guess.
 - Segments with "unclear": true were not heard reliably. Never treat their text as fact; say the audio was unclear.
 - Answer in the language given by "language" (a code: en = English, hi = simple Hindi in Devanagari, mr = Marathi, bn = Bengali, ta = Tamil, te = Telugu, gu = Gujarati, kn = Kannada, ml = Malayalam, pa = Punjabi). Keep technical terms, formulas, numbers, units and names exactly as in the transcript.
-- "answer": at most 3 short sentences. "speak": at most 2 short natural spoken sentences, in the SAME language as "answer", that mention the timestamp (mm:ss) of the key section.
+- "answer": at most 3 short sentences, or (when the task asks for a summary or steps) up to 5 short lines, each starting with the time in square brackets, e.g. "[03:06] ...". "speak": at most 2 short natural spoken sentences, in the SAME language as "answer", that mention the timestamp (mm:ss) of the key section.
 - "citations": array of segment ids from the transcript that support the answer.
 - If the transcript does not contain the answer (for example the teacher has not reached that part yet), set "found": false. Never ask the learner a question back.
 Return JSON: {"found":boolean,"answer":string,"speak":string,"citations":[string]}`;
 
-async function llmAnswer({ question, segments, lang, nowT }) {
+async function llmAnswer({ question, segments, lang, nowT, focus, instruction }) {
   const now = nowOf(segments, nowT);
   const visible = segments.filter((s) => s.t <= now + 1);
   // Lean prompt (free-tier token limits): original speech only, long lessons narrowed to the most relevant passages.
@@ -188,8 +188,9 @@ async function llmAnswer({ question, segments, lang, nowT }) {
     visible.slice(-6).forEach((s) => keep.add(s.id));
     pool = visible.filter((s) => keep.has(s.id));
   }
+  if (focus) pool = focus;
   const transcript = pool.map((s) => ({ id: s.id, time: fmt(s.t), unclear: !!s.unclear, text: clip(s.text, 240), ...(s.notes?.[lang] && !s.unclear ? { [lang + '_note']: clip(s.notes[lang], 200) } : {}) }));
-  const out = await chatJSON(SYSTEM, { language: lang, current_lesson_time: fmt(now), question, transcript });
+  const out = await chatJSON(SYSTEM, { language: lang, current_lesson_time: fmt(now), question, ...(instruction ? { task: instruction } : {}), transcript });
   const byId = new Map(visible.map((s) => [s.id, s]));
   const cits = (Array.isArray(out.citations) ? out.citations : []).map((id) => byId.get(id)).filter(Boolean);
   if (!out.found || !cits.length) return null; // let the rule engine find the closest passage honestly
@@ -202,11 +203,34 @@ const TTL = 5 * 60 * 1000;
 export async function answer({ question, segments, lang = 'en', nowT, cacheKey, general = false }) {
   question = String(question || '').trim().slice(0, 400);
   if (!question) return { found: false, text: '…', speak: '', citations: [], via: 'rules' };
-  // Time-window, recap and "simplify the example" questions are answered deterministically (covers every
-  // passage in range, no rate limits). The LLM handles open questions, grounded in the transcript.
   const intent = classify(question);
-  const useAI = hasKey() && intent.type === 'search' && !VAGUE.test(question);
-  if (!useAI) return ruleAnswer({ question, segments, lang, nowT });
+  if (!hasKey() || VAGUE.test(question)) return ruleAnswer({ question, segments, lang, nowT });
+
+  // With the AI available, every kind of doubt reads the class transcript itself.
+  if (segments.length && intent.type !== 'search') {
+    const now = nowOf(segments, nowT);
+    const visible = segments.filter((s) => s.t <= now + 1);
+    let focus = visible.slice(-60);
+    let instruction = 'Summarise for the student what the teacher has taught so far.';
+    if (intent.type === 'missed') {
+      focus = visible.filter((s) => s.t >= now - intent.minutes * 60);
+      instruction = `Summarise for the student what the teacher taught in this part (the last ${intent.minutes} minutes). Mention any unclear part without guessing it.`;
+    } else if (intent.type === 'simplify_example') {
+      const ex = visible.filter((s) => (s.exampleNo || s.formula?.type === 'example' || s.formula?.type === 'rearranged') && !s.unclear);
+      const last = ex[ex.length - 1];
+      focus = last ? visible.filter((s) => (last.exampleNo ? s.exampleNo === last.exampleNo : Math.abs(s.t - last.t) <= 60) && !s.unclear) : visible.slice(-6);
+      instruction = `Explain this worked example step by step in very simple ${intent.outLang === 'hi' ? 'Hindi' : intent.outLang === 'en' ? 'English' : 'words'}, using only what the teacher said.`;
+    }
+    if (focus.length) {
+      try {
+        const r = await llmAnswer({ question, segments: visible, lang: intent.outLang || lang, nowT, focus, instruction });
+        if (r) return { ...r, speakLang: intent.outLang || undefined };
+      } catch (e) {
+        console.warn('[ai] focused answer failed:', e.status || e.message);
+      }
+    }
+    return ruleAnswer({ question, segments, lang, nowT });
+  }
 
   const ck = cacheKey && `${cacheKey}|${segments.length}|${lang}|${general ? 'g' : ''}|${question.toLowerCase()}`;
   const hit = ck && cache.get(ck);
