@@ -7,6 +7,7 @@ import { config, BOOK } from './config.js';
 import { ensureIndexed, makeClient, makeStore } from './ingest.js';
 import { jsonModel, llmAvailable } from './llm.js';
 import { LANG_NAMES } from '../ai.js';
+import { startChromaIfNeeded } from './chroma-local.js';
 
 /* ---------------- index lifecycle (non-blocking; never prevents the app from starting) ---------------- */
 const state = { status: 'starting', message: 'Starting…', chunks: 0, pages: 0, progress: 0 };
@@ -22,9 +23,12 @@ export async function initBook() {
       await client.heartbeat();
       break;
     } catch {
-      Object.assign(state, { status: 'unavailable', message: `Chroma is not running at ${c.chromaUrl}. Start it (see README) and the book will index automatically.` });
-      if (attempt === 0) console.warn('[book] Chroma not reachable at', c.chromaUrl, '- will keep retrying');
-      await new Promise((r) => setTimeout(r, attempt < 12 ? 5000 : 30000));
+      // nothing is answering: start our own local Chroma (no Python or Docker needed), then keep checking
+      const started = attempt === 0 && startChromaIfNeeded();
+      Object.assign(state, started
+        ? { status: 'starting', message: 'Starting the local vector database…' }
+        : { status: 'unavailable', message: `Chroma is not reachable at ${c.chromaUrl}. ${process.env.CHROMA_AUTOSTART === '0' ? 'Start it, or remove CHROMA_AUTOSTART=0.' : 'See the README.'}` });
+      await new Promise((r) => setTimeout(r, attempt < 20 ? 1000 : 10000));
     }
   }
   try {

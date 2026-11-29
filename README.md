@@ -12,7 +12,11 @@ docker compose up --build
 
 Open **http://localhost:8080**. No `.env` and no keys are required to start. With no key, live text (browser recognition) and the guided class work; translation, AI answers and tab audio show a clear "AI key not set" state. Add `GROQ_API_KEY` (free at console.groq.com) for the full experience. `.env.example` lists every variable.
 
-Without Docker (Node 20+): `cd server && npm i && npm start`, then `cd client && npm i && npm run dev`, then open http://localhost:5173.
+Without Docker (Node 20+), two terminals:
+1. **Server:** `cd server && npm install && GROQ_API_KEY=your_key TAVILY_API_KEY=your_key npm start`
+2. **Client:** `cd client && npm install && npm run dev`, then open http://localhost:5173
+
+That is all. The server **starts its own Chroma vector database** (from the native binaries bundled with the `chromadb` npm package, so no Python or Docker is needed) and indexes the textbook on the first start (about 30 seconds, once; the index is saved in `server/chroma_data`).
 
 Use **Chrome or Edge** for instant live text. Other browsers fall back to AI transcription automatically.
 
@@ -84,13 +88,13 @@ not in the book?  →  "This isn't in your book. Want me to search the web?"  [Y
 - **Only this one book is ever indexed.** No uploads. The index is rebuilt only if the PDF or chunking settings change.
 - **"Is it in the book?"** is decided in two steps, measured on this book: a best-match cosine similarity below 0.30 is rejected straight away; otherwise the model must confirm that the retrieved text really answers the question. Related-but-unanswered questions are refused too (for example the book says the *reason* sound is faster in solids is for higher classes, so that "why" is correctly "not in the book").
 - **Permission first.** The server refuses any web search unless the request carries the student's explicit consent. Declining makes no web call.
-- **Honest fallbacks.** No Groq key: the best passages are shown without an answer. No Tavily key: "Yes" opens a normal web search in a new tab. Chroma not running: the panel says so and everything else keeps working.
+- **Honest fallbacks.** No Groq key: the best passages are shown without an answer. No Tavily key: "Yes" opens a normal web search in a new tab. If Chroma cannot start, the panel says so and everything else keeps working.
 
 | Variable | Used for |
 |---|---|
 | `GROQ_API_KEY` | answers, query rewriting, translation |
 | `TAVILY_API_KEY` | web search for out-of-book questions (free key at tavily.com) |
-| `CHROMA_URL` | where Chroma runs (`docker compose` sets it; default `http://localhost:8000`) |
+| `CHROMA_URL`, `CHROMA_PATH` | optional: use your own Chroma / change where the index is stored (default: started automatically on port 8765) |
 
 ## Honest by design
 

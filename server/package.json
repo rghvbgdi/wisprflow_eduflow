@@ -8,7 +8,7 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --test test/qa.test.js test/rag.test.js",
-    "chroma": "chroma run --path ../chroma_data --port 8000"
+    "chroma": "node src/rag/chroma-server.mjs --path ./chroma_data --port 8765"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

@@ -127,7 +127,7 @@ slide("Dependencies", "What the prototype actually depends on, and what happens 
   ["Groq API: Whisper large-v3 (open weights)", "Tab audio of online classes; fallback transcription", "Online mode shows 'AI key not set' and suggests the microphone. Invented text on silence is filtered."],
   ["Groq API: gpt-oss-120b, then qwen3.8-27b, then gpt-oss-20b (open weights)", "Clean-up and translation of each sentence, grounded answers, recap, term meanings, 'I'm lost'", "Automatic retry on the next model if rate-limited. Without AI, live text still shows and built-in search answers; the screen says so."],
   ["Browser speech recognition and text-to-speech", "Asking by voice; the Listen button on answers", "Typing is always available; answers are text first."],
-  ["Chroma + local embeddings (LangChain)", "Ask book: the Class IX science textbook, indexed once", "Embeddings run locally, no key. If Chroma is down, only that panel says so."],
+  ["Chroma + local embeddings (LangChain)", "Ask book: the Class IX science textbook, indexed once", "Embeddings run locally, no key. If Chroma cannot start, only that panel says so."],
   ["Tavily web search (via MCP)", "Only if a question is not in the textbook and the student agrees", "Without a key, a normal web-search link is offered."],
   ["Browser local storage", "Saving lessons for revision", "Lessons stay on the learner's device; nothing is stored on the server."],
   ["Railway (optional)", "Hosting the live link", "Not needed to run. Docker Compose starts the same single service locally with one command."]]), "dense")
