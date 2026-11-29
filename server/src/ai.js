@@ -1,7 +1,7 @@
 // AI features built on the Groq adapter: live translation, term meanings, "I'm lost", end-of-class recap.
 // Every function has a no-AI fallback or a clear error, so the app never pretends.
 import { chatJSON, hasKey } from './groq.js';
-import { hardTerms, lostNumbers, extractProtected } from './terms.js';
+import { hardTerms, lostNumbers, extractProtected, asciiDigits } from './terms.js';
 import { GLOSSARY } from './seed.js';
 import { clip } from './util.js';
 
@@ -23,7 +23,8 @@ For EACH item return:
    "type": "definition" (formula stated) | "rearranged" (solved for another symbol) | "example" (numbers put in) | "unit" (unit relation),
    "vars": for definition/rearranged only: [{"sym": symbol, "meaning": short meaning in ${LANG_NAMES[langs[0]]}, "unit": SI unit or ""}], else [],
    "result": for examples, the final value with unit (e.g. "10 N"), else null}
-Use "context" (earlier sentences) to resolve meaning and to recognise which formula is being applied. Return JSON exactly in this shape: {"items":[{"id":string,"clean":string,"tr":{${langs.map((l) => `"${l}":string`).join(',')}},"terms":[string],"unclear":boolean,"formula":object|null}]}`;
+- "notice": null, unless the teacher gives homework, announces a test/exam, a deadline, or says something is important for the exam (e.g. "ये exam के लिए important है", "this will come in the exam", "remember this"). Then {"type": "homework" | "test" | "deadline" | "important", "text": one short line in ${LANG_NAMES[langs[0]]} saying exactly what to do or remember (keep page numbers, question numbers and dates exact)}.
+Use "context" (earlier sentences) to resolve meaning and to recognise which formula is being applied. Return JSON exactly in this shape: {"items":[{"id":string,"clean":string,"tr":{${langs.map((l) => `"${l}":string`).join(',')}},"terms":[string],"unclear":boolean,"formula":object|null,"notice":object|null}]}`;
 
 export async function translateBatch({ items, from = 'hinglish', to = ['hi'], context = [], subject = '' }) {
   const langs = okLangs(to);
@@ -54,9 +55,24 @@ export async function translateBatch({ items, from = 'hinglish', to = ['hi'], co
         .slice(0, 5);
       // A translation must never change a formula or a number: flag it if it did.
       const verify = [...new Set(Object.values(tr).flatMap((v) => lostNumbers(clean, v)))];
-      return { id: i.id, clean, tr, terms, unclear, verify, formula: unclear ? null : cleanFormula(x.formula, clean), missing: langs.filter((l) => !unclear && !tr[l]) };
+      return { id: i.id, clean, tr, terms, unclear, verify, formula: unclear ? null : cleanFormula(x.formula, clean), notice: unclear ? null : cleanNotice(x.notice, clean), missing: langs.filter((l) => !unclear && !tr[l]) };
     }),
   };
+}
+
+const NTYPES = ['homework', 'test', 'deadline', 'important'];
+const NOTICE_RE = /(home ?work|assignment|गृहकार्य|होमवर्क|\btest\b|exam|परीक्षा|टेस्ट|deadline|submit|important|ज़रूरी|जरूरी)/i;
+function cleanNotice(n, clean) {
+  if (n && typeof n === 'object' && n.text && NTYPES.includes(n.type)) return { type: n.type, text: String(n.text).trim().slice(0, 160) };
+  return null;
+}
+/** Without the AI: catch obvious homework / test lines by keyword. */
+export function keywordNotice(text) {
+  const m = String(text || '').match(NOTICE_RE);
+  if (!m) return null;
+  const w = m[1].toLowerCase();
+  const type = /test|exam|परीक्षा|टेस्ट/.test(w) ? 'test' : /deadline|submit/.test(w) ? 'deadline' : /important|ज़रूरी|जरूरी/.test(w) ? 'important' : 'homework';
+  return { type, text: clip(text, 160) };
 }
 
 const FTYPES = ['definition', 'rearranged', 'example', 'unit'];
@@ -81,16 +97,19 @@ export async function tutor({ question, lang = 'en', context = [] }) {
   return { text: String(out.answer || '').slice(0, 900), speak: String(out.speak || '').slice(0, 250), model: out._model };
 }
 
-/** Practice questions for exam revision, only from the class transcript. */
-export async function quiz({ segments, lang = 'en' }) {
+/** Practice questions for exam revision, only from the class transcript. Retries once if nothing usable comes back. */
+export async function quiz({ segments, lang = 'en' }, attempt = 1) {
   const good = segments.filter((s) => !s.unclear && s.text).slice(-80);
   const lines = good.map((s) => ({ id: s.id, text: clip(s.text, 220) }));
-  const out = await chatJSON(`Create 4 multiple-choice practice questions for exam revision, ONLY from this class transcript (never from outside knowledge). Prefer questions on formulas, worked examples (with numbers), units and key ideas the teacher explained. Write in ${LANG_NAMES[lang] || 'English'}; keep formulas, numbers and units in symbols. Each question: "q", "options" (exactly 4 short options, one correct), "answer" (index 0-3), "explain" (one sentence), "segId" (id of the transcript line that teaches it). Return JSON {"questions":[...]}`, { transcript: lines }, { temperature: 0.3 });
+  const out = await chatJSON(`Create up to 4 multiple-choice practice questions for exam revision, ONLY from this class transcript (never from outside knowledge). If the class is short, make fewer questions (one per real idea, at least 1); never invent content to fill questions. Prefer questions on formulas, worked examples (with numbers), units and key ideas the teacher explained. Write in ${LANG_NAMES[lang] || 'English'}; keep formulas, numbers and units in symbols. Each question: "q", "options" (exactly 4 short options, one correct), "answer" (index 0-3), "explain" (one sentence), "segId" (id of the transcript line that teaches it). Return JSON {"questions":[...]}`, { transcript: lines }, { temperature: 0.3 });
   const ids = new Set(good.map((s) => s.id));
   const qs = (Array.isArray(out.questions) ? out.questions : [])
     .filter((q) => q && q.q && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4)
     .map((q) => ({ q: String(q.q).slice(0, 300), options: q.options.map((o) => String(o).slice(0, 120)), answer: q.answer, explain: String(q.explain || '').slice(0, 300), segId: ids.has(String(q.segId)) ? String(q.segId) : null }))
+    // never keep a question built on numbers the teacher did not say
+    .filter((q) => { const said = asciiDigits(good.map((s) => s.text).join(' ')); return (asciiDigits(q.q).match(/\d+(?:\.\d+)?/g) || []).every((n) => said.includes(n)); })
     .slice(0, 5);
+  if (!qs.length && attempt < 2) return quiz({ segments, lang }, attempt + 1);
   return { questions: qs, model: out._model };
 }
 
@@ -110,7 +129,7 @@ export async function defineTerm({ term, lang = 'en', context = '' }) {
 
 export async function simplify({ text, lang = 'en' }) {
   if (!hasKey()) return null;
-  const out = await chatJSON(`Re-explain what the teacher said in very simple words for a school student, in ${LANG_NAMES[lang] || 'English'}. Use ONLY what the teacher said; you may add one short everyday example, starting it with "For example". Keep formulas, numbers, units and names unchanged. At most 3 short sentences. Return JSON {"text": string}.`, { teacher_said: clip(text, 500) });
+  const out = await chatJSON(`Re-explain what the teacher said in very simple words for a school student, in ${LANG_NAMES[lang] || 'English'}. Use ONLY what the teacher said; you may add one short everyday example, introduced with the words for "for example" in that same language (never in English unless the language is English). Keep formulas, numbers, units and names unchanged. At most 3 short sentences. Return JSON {"text": string}.`, { teacher_said: clip(text, 500) });
   return String(out.text || '').slice(0, 500);
 }
 

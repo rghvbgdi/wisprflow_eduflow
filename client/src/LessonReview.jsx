@@ -4,9 +4,20 @@ import { post } from './api.js';
 import { listenOnce, abortListening, speak, stopSpeaking } from './engine.js';
 import { speakerOf, targetOf } from './langs.js';
 import { Row, mmss } from './ui.jsx';
-import { DoubtPanel, FormulaBoard, MarksPanel } from './panels.jsx';
-import { formulaBoard, pick, TYPE_LABEL } from './formula.js';
+import { DoubtPanel, FormulaBoard, ImportantPanel } from './panels.jsx';
+import Coach from './Coach.jsx';
+import { formulaBoard, pick, TYPE_LABEL, NOTICE_LABEL } from './formula.js';
 import { searchLessons, saveLesson } from './lessons.js';
+
+const KIT_TOUR = [
+  { id: 'recap', target: '#rv-recap', title: 'Your class, summarised', body: 'A recap of what was taught, in your language, with the key terms and their meanings. Tap Listen to hear it.' },
+  { id: 'sheet', target: '#rv-sheet', title: 'Formula sheet', body: 'Every formula from the class with what each symbol means, its unit, and every place it was used. Tap a time to jump to that moment.' },
+  { id: 'important', target: '#rv-important', title: 'Homework and important points', body: 'Homework, tests and deadlines said out loud, plus every line starred as important. Nothing said once is lost.' },
+  { id: 'quiz', target: '#rv-quiz', title: 'Practice quiz from this class', body: 'Questions made only from what was taught. Pick an answer to check yourself; each one links back to the moment it was explained.' },
+  { id: 'ask', target: '#rv-ask', title: 'Still have a doubt? Ask after class', body: 'Ask anything about this class, by voice or text, even days later.' },
+  { id: 'notes', target: '[data-tour=notes]', title: 'Take your notes anywhere', body: 'Download everything as notes, or print them: recap, formula sheet, homework, starred lines, your doubts and the transcript.' },
+  { id: 'done', center: true, title: 'That’s EduFlow', body: 'Every class you run is saved under Saved lessons, searchable by voice. Start a real class whenever you are ready: offline or online.', action: 'Set up a real class' },
+];
 
 function notesText(lesson, lang, formulas) {
   const L = [];
@@ -23,8 +34,10 @@ function notesText(lesson, lang, formulas) {
     L.push('');
   }
   if (lesson.recap?.keyTerms?.length) { L.push('KEY TERMS'); for (const k of lesson.recap.keyTerms) L.push(`- ${k.term}: ${k.meaning?.[lang] || ''}`); L.push(''); }
+  const notices = segs.filter((s) => s.notice && !s.unclear);
+  if (notices.length) { L.push('HOMEWORK & ANNOUNCEMENTS'); for (const s of notices) L.push(`* ${NOTICE_LABEL[s.notice.type] || 'Note'}: ${s.notice.text}  [${mmss(s.t)}]`); L.push(''); }
   const marked = segs.filter((s) => s.marked);
-  if (marked.length) { L.push('MARKED AS IMPORTANT'); for (const s of marked) L.push(`* [${mmss(s.t)}] ${s.notes?.[lang] || s.text}`); L.push(''); }
+  if (marked.length) { L.push('STARRED AS IMPORTANT'); for (const s of marked) L.push(`* [${mmss(s.t)}] ${s.notes?.[lang] || s.text}`); L.push(''); }
   if (lesson.doubts?.length) { L.push('MY DOUBTS'); for (const d of lesson.doubts) L.push(`Q: ${d.q}`, `A: ${d.answer.text}${d.answer.general ? ' (general explanation, not from the class)' : ''}`, ''); }
   L.push('TRANSCRIPT');
   for (const s of segs) L.push(`[${mmss(s.t)}] ${s.text}${s.unclear ? '  (audio unclear)' : ''}`, ...(s.notes?.[lang] ? [`        ${s.notes[lang]}`] : []));
@@ -39,7 +52,8 @@ function Quiz({ lesson, lang, onJump, onSave }) {
   async function gen() {
     setBusy(true); setErr('');
     try {
-      const r = await post('/api/quiz', { segments: lesson.segments, lang });
+      let r = await post('/api/quiz', { segments: lesson.segments, lang }).catch(() => null);
+      if (!r?.questions?.length) r = await post('/api/quiz', { segments: lesson.segments, lang }); // one quiet retry (busy free tier)
       if (!r.questions?.length) throw new Error('empty');
       const qz = { lang, questions: r.questions };
       setQuiz(qz); setPicked({}); onSave(qz);
@@ -57,7 +71,7 @@ function Quiz({ lesson, lang, onJump, onSave }) {
   const score = quiz.questions.filter((q, i) => picked[i] === q.answer).length;
   return (
     <div className="quiz">
-      <p className="hint">{answered ? `Score: ${score} / ${answered} answered` : `${quiz.questions.length} questions · tap an answer`}</p>
+      <p className="hint">{answered ? `Score: ${score} / ${answered} answered` : `${quiz.questions.length} question${quiz.questions.length === 1 ? '' : 's'} · tap an answer`}</p>
       {quiz.questions.map((q, i) => {
         const p = picked[i];
         return (
@@ -85,7 +99,7 @@ function Quiz({ lesson, lang, onJump, onSave }) {
 }
 
 /** Revision view for a finished or saved lesson. */
-export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnded, jumpTo, noSave }) {
+export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnded, jumpTo, noSave, tour: touring }) {
   const [lesson, setLesson] = useState(lesson0);
   const targets = lesson.to?.length ? lesson.to : ['en'];
   const [lang, setLang] = useState(targets[0]);
@@ -94,6 +108,7 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
   const [hits, setHits] = useState(null);
   const [hearing, setHearing] = useState(false);
   const [flash, setFlash] = useState(null);
+  const [kit, setKit] = useState(touring ? 0 : null);
   const segs = lesson.segments || [];
   const dur = segs.length ? segs[segs.length - 1].t : 0;
   const recap = lesson.recap;
@@ -140,12 +155,12 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  const marked = segs.filter((s) => s.marked);
+  const marked = segs.filter((s) => s.marked || (s.notice && !s.unclear));
   const toggleMark = (id) => update({ segments: segs.map((s) => (s.id === id ? { ...s, marked: !s.marked } : s)) });
   const go = (sel) => document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
-    <div className="review page">
+    <div className={'review page' + (kit !== null ? ' with-bar' : '')}>
       <div className="row between no-print">
         <button className="icon-btn" onClick={() => nav(justEnded ? '/' : '/lessons')} aria-label="Back"><Icon name="back" size={18} /></button>
         <div className="row" data-tour="notes">
@@ -160,7 +175,7 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
       <p className="hint">{lesson.date} · {mmss(dur)} · {lesson.mode === 'online' ? 'Online' : 'Offline'} class · spoken in {speakerOf(lesson.from).label}{lesson.simulated || lesson.sample ? ' · sample (simulated audio)' : ''}</p>
 
       <div className="jumpnav no-print">
-        {[['Recap', '#rv-recap'], [`Formula sheet${formulas.length ? ` (${formulas.length})` : ''}`, '#rv-sheet'], ['Practice quiz', '#rv-quiz'], ['Ask a doubt', '#rv-ask'], [`Marked${marked.length ? ` (${marked.length})` : ''}`, '#rv-marked'], ['Find a topic', '#rv-find'], ['Transcript', '#rv-transcript']].map(([l, sel]) => <button key={sel} className="chip" onClick={() => go(sel)}>{l}</button>)}
+        {[['Recap', '#rv-recap'], [`Formula sheet${formulas.length ? ` (${formulas.length})` : ''}`, '#rv-sheet'], [`Homework & important${marked.length ? ` (${marked.length})` : ''}`, '#rv-important'], ['Practice quiz', '#rv-quiz'], ['Ask a doubt', '#rv-ask'], ['Find a topic', '#rv-find'], ['Transcript', '#rv-transcript']].map(([l, sel]) => <button key={sel} className="chip" onClick={() => go(sel)}>{l}</button>)}
       </div>
 
       {targets.length > 1 && (
@@ -188,6 +203,11 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
         <FormulaBoard formulas={formulas} lang={lang} onJump={jump} compact />
       </section>
 
+      <section className="card" id="rv-important">
+        <h2><Icon name="check" size={17} /> Homework &amp; important</h2>
+        <ImportantPanel segments={segs} lang={lang} onJump={jump} onUnmark={toggleMark} compact />
+      </section>
+
       <section className="card no-print" id="rv-quiz" data-tour="quiz">
         <h2><Icon name="check" size={17} /> Practice quiz</h2>
         <Quiz lesson={lesson} lang={lang} onJump={jump} onSave={(quiz) => update({ quiz })} />
@@ -199,10 +219,6 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
         {lesson.doubts?.length > 0 && !doubts.length && <p className="hint">You asked {lesson.doubts.length} doubt{lesson.doubts.length > 1 ? 's' : ''} during the class. They are in the downloaded notes.</p>}
       </section>
 
-      <section className="card" id="rv-marked">
-        <h2>☆ Marked as important</h2>
-        <MarksPanel marked={marked} lang={lang} onJump={jump} onUnmark={toggleMark} />
-      </section>
 
       <section className="card no-print" id="rv-find">
         <h2><Icon name="search" size={17} /> Find a topic</h2>
@@ -222,6 +238,10 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
         {segs.map((s) => <Row key={s.id} seg={{ ...s, status: s.unclear ? 'unclear' : Object.keys(s.notes || {}).length ? 'done' : 'nokey' }} targets={targets} audio={audio[s.id]} onMark={toggleMark} flash={flash === s.id} />)}
       </section>
 
+      {kit !== null && kit < KIT_TOUR.length && (
+        <Coach step={KIT_TOUR[kit]} index={kit} total={KIT_TOUR.length} label="Revision kit" skipLabel="Close" side="bar" onSkip={() => setKit(null)}
+          onNext={() => (kit === KIT_TOUR.length - 1 ? (setKit(null), nav('/setup')) : setKit(kit + 1))} />
+      )}
     </div>
   );
 }

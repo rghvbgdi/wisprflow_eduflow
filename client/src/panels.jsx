@@ -3,7 +3,7 @@ import Icon from './Icon.jsx';
 import { post } from './api.js';
 import { speak } from './engine.js';
 import { mmss } from './ui.jsx';
-import { TYPE_LABEL, pick } from './formula.js';
+import { TYPE_LABEL, pick, NOTICE_LABEL } from './formula.js';
 import HoldMic from './HoldMic.jsx';
 
 export const SUGGESTED = {
@@ -19,7 +19,7 @@ export function DoubtPanel({ live, held, onHold, onResume, doubts, onAsk, rec, w
   const send = (q) => { q = q.trim(); if (q) { setMicMsg(''); onAsk(q); setText(''); } };
   return (
     <div className="panel-body" data-tour="doubts">
-      <p className="panel-intro">Stuck on something? Hold the class and ask. Answers come <b>from the class first</b>, with the time it was said. Not taught yet? You get a clearly labelled general explanation.</p>
+      <p className="panel-intro">Hold the class and ask by voice or text. Answers come <b>from your class</b>, with the time it was said.</p>
       {canHold && live && <button className="btn hold big" onClick={onHold}><Icon name="hand" size={18} /> Hold class &amp; ask a doubt</button>}
       {canHold && held && (
         <div className="held-bar"><span><Icon name="pause" size={14} /> Class on hold. Ask freely.</span><button className="btn primary sm" onClick={onResume}><Icon name="play" size={13} /> Resume class</button></div>
@@ -74,7 +74,7 @@ export function FormulaBoard({ formulas, lang, onJump, onAsk, compact }) {
     return <div className="panel-body" data-tour="formulas"><p className="panel-intro">When the teacher states or uses a formula, it is pinned here with <b>what each symbol means</b>, its <b>unit</b>, and <b>every worked example</b>, linked to the moment it was said.</p><p className="empty-note">Try saying: “F equals m into a” or “V equals I into R”.</p></div>;
   return (
     <div className="panel-body" data-tour="formulas">
-      {!compact && <p className="panel-intro">Formulas the teacher used, what each symbol means, and where they were applied. Tap a time to jump back.</p>}
+      {!compact && <p className="panel-intro">Each formula with its symbols, units and every place it was used. Tap a time to jump back.</p>}
       {formulas.map((f) => (
         <div key={f.key} className="fcard">
           <div className="f-name">{f.name}</div>
@@ -101,19 +101,20 @@ export function FormulaBoard({ formulas, lang, onJump, onAsk, compact }) {
 }
 
 /* ---------------- Key terms ---------------- */
-export function TermsPanel({ terms, lang }) {
+export function TermsPanel({ terms, lang, onOpen }) {
   const [open, setOpen] = useState(null);
   const [defs, setDefs] = useState({});
   async function pickTerm(t) {
     setOpen((o) => (o === t ? null : t));
+    onOpen?.(t);
     if (defs[t] !== undefined) return;
     setDefs((d) => ({ ...d, [t]: '…' }));
     try { const r = await post('/api/define', { term: t, lang }); setDefs((d) => ({ ...d, [t]: r.meaning || 'The meaning needs the AI key.' })); }
     catch { setDefs((d) => ({ ...d, [t]: 'Could not load the meaning.' })); }
   }
   return (
-    <div className="panel-body">
-      <p className="panel-intro">Subject words from the class, kept in their original form. Tap one for its meaning in your language.</p>
+    <div className="panel-body" data-tour="terms">
+      <p className="panel-intro">Subject words from the class. Tap one for its meaning in your language.</p>
       {!terms.length && <p className="empty-note">Key terms appear here as the class goes on.</p>}
       <div className="chips wrap">{terms.map((t) => <button key={t} className={'chip term' + (open === t ? ' on' : '')} onClick={() => pickTerm(t)}>{t}</button>)}</div>
       {open && <p className="def"><b>{open}</b> {defs[open]}</p>}
@@ -121,30 +122,36 @@ export function TermsPanel({ terms, lang }) {
   );
 }
 
-/* ---------------- Marked moments ---------------- */
-export function MarksPanel({ marked, lang, onJump, onUnmark }) {
+/* ---------------- Important: homework, tests, deadlines + starred lines ---------------- */
+const NOTICE_ICON = { homework: 'book', test: 'alert', deadline: 'alert', important: 'sparkle' };
+export function ImportantPanel({ segments, lang, onJump, onUnmark, compact }) {
+  const notices = segments.filter((s) => s.notice && !s.unclear);
+  const marked = segments.filter((s) => s.marked);
   return (
-    <div className="panel-body">
-      <p className="panel-intro">Moments you marked as important for exams. Tap <b>⭐ Mark moment</b> below the class (or say “mark this” while asking).</p>
-      {!marked.length && <p className="empty-note">Nothing marked yet.</p>}
-      {marked.map((s) => (
-        <div key={s.id} className="mark-item">
-          <button className="ts" onClick={() => onJump(s.id)}>{mmss(s.t)}</button>
-          <span>{s.notes?.[lang] || s.text}</span>
-          {onUnmark && <button className="icon-btn sm" onClick={() => onUnmark(s.id)} aria-label="Remove mark"><Icon name="x" size={12} /></button>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* ---------------- First-use checklist ---------------- */
-export function Checklist({ items, onClose }) {
-  const done = items.filter((i) => i.done).length;
-  return (
-    <div className="checklist">
-      <div className="cl-head"><b>Try these · {done}/{items.length}</b><button className="icon-btn sm" onClick={onClose} aria-label="Hide"><Icon name="x" size={12} /></button></div>
-      <ol>{items.map((i) => <li key={i.label} className={i.done ? 'done' : ''}><span className="tick">{i.done ? <Icon name="check" size={12} /> : null}</span>{i.label}</li>)}</ol>
+    <div className="panel-body" data-tour="important">
+      {!compact && <p className="panel-intro">Homework, tests and deadlines <b>said out loud</b> are caught automatically, along with every starred line.</p>}
+      <div className="imp-group">
+        <span className="lbl">Homework &amp; announcements</span>
+        {!notices.length && <p className="empty-note">Try saying: “For homework, solve questions 3 and 4 on page 112.”</p>}
+        {notices.map((s) => (
+          <button key={s.id} className={'notice ' + s.notice.type} onClick={() => onJump(s.id)}>
+            <span className="n-ic"><Icon name={NOTICE_ICON[s.notice.type] || 'book'} size={15} /></span>
+            <span className="n-body"><b>{NOTICE_LABEL[s.notice.type] || 'Note'}</b><span>{s.notice.text}</span></span>
+            <span className="ts">{mmss(s.t)}</span>
+          </button>
+        ))}
+      </div>
+      <div className="imp-group">
+        <span className="lbl">Starred lines</span>
+        {!marked.length && <p className="empty-note">Tap ☆ Mark on any line, or say “this is important for the exam”.</p>}
+        {marked.map((s) => (
+          <div key={s.id} className="mark-item">
+            <button className="ts" onClick={() => onJump(s.id)}>{mmss(s.t)}</button>
+            <span>{s.autoMarked && <em className="auto">teacher said important · </em>}{s.notes?.[lang] || s.text}</span>
+            {onUnmark && <button className="icon-btn sm" onClick={() => onUnmark(s.id)} aria-label="Remove star"><Icon name="x" size={12} /></button>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

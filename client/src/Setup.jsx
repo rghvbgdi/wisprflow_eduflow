@@ -12,14 +12,13 @@ export default function Setup({ nav }) {
   const [mode, setMode] = useState('offline');
   const [source, setSource] = useState('mic');
   const [from, setFrom] = useState('hinglish');
-  const [to, setTo] = useState(['hi']);
+  const [to, setTo] = useState('hi');
   const [ai, setAi] = useState(null);
   useEffect(() => { get('/api/status').then((d) => setAi(d.ai.configured)).catch(() => setAi(false)); }, []);
 
   const usable = (t) => t.status === 'ready' || ai !== false;
-  const toggle = (c) => setTo((t) => (t.includes(c) ? (t.length > 1 ? t.filter((x) => x !== c) : t) : t.length < 3 ? [...t, c] : t));
-  const start = () => nav(`/room?mode=${mode}&src=${source}&from=${from}&to=${to.join(',')}&tips=1`);
-  const steps = ['Your class', 'Teacher speaks', 'You read', 'Mic check'];
+  const start = (tour) => nav(`/room?mode=${mode}&src=${source}&from=${from}&to=${to}${tour ? '&tour=1' : ''}`);
+  const steps = ['Your class', 'Teacher speaks', 'Your language', 'Mic check'];
 
   return (
     <main className="setup-page">
@@ -71,20 +70,17 @@ export default function Setup({ nav }) {
 
         {step === 2 && (
           <section className="wiz-body">
-            <h1>Which language do you want it in?</h1>
-            <p className="wiz-sub">Pick yours first. Add up to two more to see how classmates follow the same class.</p>
+            <h1>Which language do you understand best?</h1>
+            <p className="wiz-sub">Everything the teacher says will appear in this language.</p>
             <div className="opts langs">
-              {TARGETS.map((t) => {
-                const i = to.indexOf(t.code);
-                return (
-                  <button key={t.code} className={'opt lang' + (i >= 0 ? ' on' : '')} disabled={!usable(t)} onClick={() => toggle(t.code)}>
-                    <b>{t.label}</b>
-                    <span>{i === 0 ? 'You' : i > 0 ? 'Classmate' : !usable(t) ? 'Needs AI key' : t.status === 'beta' ? `${t.name} · beta` : t.name}</span>
-                  </button>
-                );
-              })}
+              {TARGETS.map((t) => (
+                <button key={t.code} className={'opt lang' + (to === t.code ? ' on' : '')} disabled={!usable(t)} onClick={() => setTo(t.code)} aria-pressed={to === t.code}>
+                  <b>{t.label}</b>
+                  <span>{!usable(t) ? 'Needs AI key' : t.status === 'beta' ? `${t.name} · beta` : t.name}</span>
+                </button>
+              ))}
             </div>
-            <p className="hint">Hindi and English are tested end to end. “Beta” languages use AI translation that has not been evaluated yet.</p>
+            <p className="hint">Hindi and English are tested end to end. Languages marked “beta” use AI translation that has not been evaluated yet.</p>
             <button className="btn primary xl" onClick={() => setStep(3)}>Continue <Icon name="arrow" size={16} /></button>
           </section>
         )}
@@ -98,7 +94,7 @@ export default function Setup({ nav }) {
                 <li><span className="n">2</span><div><b>Press Start, pick that tab</b><span>Switch on <b>“Share tab audio”</b> in the picker.</span></div></li>
                 <li><span className="n">3</span><div><b>Text appears every few seconds</b><span>Then translations, formulas and doubts work as usual.</span></div></li>
               </ol>
-              <button className="btn primary xl" onClick={start}><Icon name="play" size={16} /> Go to my class</button>
+              <div className="wiz-go"><button className="btn primary xl" onClick={() => start(true)}><Icon name="sparkle" size={16} /> Start the guided class</button><button className="link" onClick={() => start(false)}>Skip the guide, go to my class</button></div>
             </section>
           )
           : <MicCheck speaker={speakerOf(from)} onStart={start} />)}
@@ -169,7 +165,11 @@ function MicCheck({ speaker, onStart }) {
       {state === 'nomic' && <p className="warnline">No microphone was found on this device.</p>}
       {state === 'nosr' && <p className="warnline">Your microphone works, but this browser has no live speech recognition. Text will appear every few seconds via the AI instead. Chrome or Edge give instant text.</p>}
       {state === 'quiet' && <p className="warnline">I didn’t catch any words. Speak a little louder or closer, check the right microphone is selected, or use Chrome / Edge.</p>}
-      <button className={'btn xl ' + (state === 'ok' || state === 'nosr' ? 'primary' : '')} onClick={() => { stop(); onStart(); }}><Icon name="play" size={16} /> Start my class</button>
+      <div className="wiz-go">
+        <button className={'btn xl ' + (state === 'ok' || state === 'nosr' ? 'primary' : '')} onClick={() => { stop(); onStart(true); }}><Icon name="sparkle" size={16} /> Start the guided class</button>
+        <button className="link" onClick={() => { stop(); onStart(false); }}>Skip the guide, go to my class</button>
+      </div>
+      <p className="hint">The guided class takes about 2 minutes: you play the teacher, then the student, and see every feature.</p>
     </section>
   );
 }

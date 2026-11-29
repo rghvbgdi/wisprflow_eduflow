@@ -1,6 +1,7 @@
 import Icon from './Icon.jsx';
 import { speak } from './engine.js';
 import { targetOf } from './langs.js';
+import { NOTICE_LABEL } from './formula.js';
 
 export const mmss = (s) => `${String(Math.floor((s || 0) / 60)).padStart(2, '0')}:${String(Math.floor(s || 0) % 60).padStart(2, '0')}`;
 
@@ -42,6 +43,7 @@ export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash }) {
       <div className="r-time">{mmss(seg.t)}{seg.marked && <span className="star-on" title="Marked important">★</span>}</div>
       <div className="r-said">
         {seg.unclear && <span className="flag-unclear"><Icon name="alert" size={12} /> Unclear audio</span>}
+        {seg.notice && <span className={'flag-notice ' + seg.notice.type}><Icon name="book" size={11} /> {NOTICE_LABEL[seg.notice.type] || 'Note'}</span>}
         {seg.formula && <span className={'flag-formula ' + seg.formula.type}>∑ {seg.formula.type === 'example' ? 'Worked example' : seg.formula.type === 'rearranged' ? 'Formula rearranged' : seg.formula.type === 'unit' ? 'Units' : 'Formula'} · <code>{seg.formula.expr}</code></span>}
         <p lang="hi"><Said text={seg.text} terms={seg.terms} /></p>
         {seg.verify?.length > 0 && <p className="verify"><Icon name="alert" size={13} /> Check against the original: {seg.verify.join(', ')}</p>}

@@ -4,10 +4,9 @@ import { get, post } from './api.js';
 import { LiveCapture, Clock, srSupported, abortListening, speak, stopSpeaking } from './engine.js';
 import { speakerOf, targetOf, TARGETS } from './langs.js';
 import { Row } from './ui.jsx';
-import { DoubtPanel, FormulaBoard, TermsPanel, MarksPanel } from './panels.jsx';
-import { formulaBoard, detectFormula } from './formula.js';
+import { DoubtPanel, FormulaBoard, TermsPanel, ImportantPanel } from './panels.jsx';
+import { formulaBoard, detectFormula, detectNotice, NOTICE_LABEL } from './formula.js';
 import { saveLesson } from './lessons.js';
-import Coach from './Coach.jsx';
 import LessonReview from './LessonReview.jsx';
 
 const ERR = {
@@ -29,20 +28,27 @@ const SOFT = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const command = (q) => {
   const s = q.toLowerCase().trim();
-  if (/^(please )?(mark this|mark it|important|ये important|यह important)/.test(s)) return 'mark';
+  if (/^(please )?(mark this|mark it|ये important|यह important)/.test(s)) return 'mark';
   if (/^(please )?(resume|continue|start again|चालू|जारी|फिर से शुरू)/.test(s)) return 'resume';
   if (/^(please )?(unmute)/.test(s)) return 'unmute';
   if (/^(please )?(mute|चुप)/.test(s)) return 'mute';
   return null;
 };
-const compact = (segs) => segs.map(({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, marked }) => ({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, marked }));
+const compact = (segs) => segs.map(({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, notice, marked, autoMarked }) => ({ id, t, text, unclear, notes, terms, kind, exampleNo, stepNo, formula, notice, marked, autoMarked }));
 
-/* ---------- quick tips: short, advance by themselves as the user does each thing ---------- */
-const TIPS = [
-  { id: 'speak', target: '[data-tour=transcript]', title: 'Talk, or let the teacher talk', body: 'Words appear live at the bottom. Each finished sentence moves up with its translation beside it.' },
-  { id: 'formula', target: '[data-tour=tab-formulas]', title: 'Formulas get pinned', body: 'Say a formula, like “F equals m into a”. It lands on the Formula board with what each symbol means and its unit.' },
-  { id: 'doubt', target: '.classbar .btn.hold', title: 'Got a doubt? Hold the class', body: 'Tap Hold class, then press and hold the mic under “Ask a doubt” and speak, or type. Answers come from your class.' },
-  { id: 'end', target: '.classbar .btn.end', title: 'Finish with a revision kit', body: 'Tap End class for a recap, formula sheet, practice quiz and notes you can download.' },
+/* ---------- guided class: the user plays the teacher, the screen is the student's view ---------- */
+const PHRASES = {
+  hinglish: { hello: 'Hello बच्चों, आप सब कैसे हो?', topic: 'आज हम Newton’s laws of motion पढ़ेंगे।', formula: 'Force equals mass into acceleration, यानी F equals m into a.', homework: 'Homework में page 112 के questions 3 और 4 करने हैं।', doubt: 'F = m × a का मतलब क्या है?' },
+  en: { hello: 'Hello students, how are you today?', topic: 'Today we will learn Newton’s laws of motion.', formula: 'Force equals mass into acceleration, F equals m into a.', homework: 'For homework, solve questions 3 and 4 on page 112.', doubt: 'What does F = m × a mean?' },
+  hi: { hello: 'नमस्ते बच्चों, आप सब कैसे हैं?', topic: 'आज हम न्यूटन के गति के नियम पढ़ेंगे।', formula: 'बल बराबर द्रव्यमान गुणा त्वरण, यानी F बराबर m गुणा a।', homework: 'गृहकार्य में पेज 112 के प्रश्न 3 और 4 करने हैं।', doubt: 'F = m × a का क्या मतलब है?' },
+};
+const STEPS = [
+  { id: 'hello', say: 'hello', title: 'Say hello to your class' },
+  { id: 'topic', say: 'topic', title: 'Announce today’s topic', tab: 'terms' },
+  { id: 'formula', say: 'formula', title: 'Teach a formula', tab: 'formulas' },
+  { id: 'homework', say: 'homework', title: 'Give homework', tab: 'important' },
+  { id: 'doubt', title: 'Now you are the student: ask a doubt', tab: 'doubts' },
+  { id: 'explore', title: 'Your turn: try these, then end the class' },
 ];
 
 export default function Room({ query, nav }) {
@@ -53,12 +59,15 @@ export default function Room({ query, nav }) {
     return t.length ? t : ['hi'];
   }, [query.to]);
   const mine = targets[0];
-  const doubtRec = mine === 'en' ? (speaker.code === 'en' ? 'en-IN' : 'hi-IN') : mine === 'hi' ? 'hi-IN' : targetOf(mine).rec; // Hinglish doubts are recognised best as hi-IN
+  const myLang = targetOf(mine);
+  const touring = !!query.tour;
+  const doubtRec = mine === 'en' ? (speaker.code === 'en' ? 'en-IN' : 'hi-IN') : mine === 'hi' ? 'hi-IN' : myLang.rec; // Hinglish doubts are recognised best as hi-IN
   const doubtWhisper = doubtRec === 'en-IN' ? 'en' : doubtRec === 'hi-IN' ? 'hi' : '';
+  const phrases = PHRASES[speaker.code] || PHRASES.en;
 
   const [ai, setAi] = useState(null);
   const [phase, setPhase] = useState('ready'); // ready | live | paused | ended
-  const [source, setSource] = useState(query.src === 'mic' || query.src === 'tab' ? query.src : mode === 'online' ? 'tab' : 'mic');
+  const [source, setSource] = useState(touring ? 'mic' : query.src === 'mic' || query.src === 'tab' ? query.src : mode === 'online' ? 'tab' : 'mic');
   const [segments, setSegments] = useState([]);
   const [interim, setInterim] = useState('');
   const [level, setLevel] = useState(0);
@@ -73,7 +82,10 @@ export default function Room({ query, nav }) {
   const [lesson, setLesson] = useState(null);
   const [finishing, setFinishing] = useState(false);
   const [audio, setAudio] = useState({});
-  const [tip, setTip] = useState(query.tips ? 0 : null);
+  const [tour, setTour] = useState(touring ? { i: 0, base: 0, ok: false } : null);
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [termOpened, setTermOpened] = useState(false);
 
   const clock = useRef(new Clock());
   const cap = useRef(null);
@@ -94,65 +106,81 @@ export default function Room({ query, nav }) {
     get('/api/status').then((d) => { aiRef.current = d.ai.configured; setAi(d.ai.configured); }).catch(() => setAi(false));
     return () => { cap.current?.stop(); stopSpeaking(); abortListening(); };
   }, []);
-  // quick tips move on by themselves once the user has done the thing
-  useEffect(() => {
-    if (tip === null || tip >= TIPS.length) return undefined;
-    const done = [segments.some((x) => x.status === 'done'), segments.some((x) => x.formula && !x.unclear), doubts.some((d) => d.phase === 'done' && d.answer?.via !== 'command'), false][tip];
-    if (!done) return undefined;
-    const t = setTimeout(() => setTip((x) => (x === tip ? x + 1 : x)), 1500);
-    return () => clearTimeout(t);
-  }, [tip, segments, doubts]);
-
   // scroll only when a sentence is finished (the live line sits below the list, so words never move the list)
   useEffect(() => {
     const el = listRef.current;
     if (el && nearBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [segments.length]);
 
+  /* ---------- guided class: detect when each step has been done ---------- */
+  const step = tour ? STEPS[tour.i] : null;
+  useEffect(() => {
+    if (!tour || tour.ok || !step) return;
+    const fresh = segments.slice(tour.base);
+    const ready = (s) => s.status === 'done' || s.status === 'nokey';
+    const done = {
+      hello: fresh.some(ready),
+      topic: fresh.some(ready),
+      formula: segments.some((s) => s.formula && !s.unclear),
+      homework: segments.some((s) => s.notice && s.notice.type !== 'important'),
+      doubt: doubts.some((d) => d.phase === 'done' && d.answer?.via !== 'command'),
+    }[step.id];
+    if (done) {
+      setTour((t) => ({ ...t, ok: true }));
+      setTyping(false);
+      if (step.tab) setTab(step.tab);
+    }
+  }, [segments, doubts, tour, step]);
+  const nextStep = () => {
+    setTyping(false);
+    setTour((t) => {
+      if (STEPS[t.i + 1]?.id === 'doubt') setTab('doubts'); // the student step happens in the doubt panel
+      return { i: t.i + 1, base: segsRef.current.length, ok: false };
+    });
+  };
+  const endTour = () => setTour(null);
+
   /* ---------------- translation pipeline: one request in flight, sentences batched ---------------- */
   const patch = (id, p) => setSegments((ss) => ss.map((s) => (s.id === id ? { ...s, ...(typeof p === 'function' ? p(s) : p) } : s)));
 
-  function addFinal({ id, text, conf, t, unclear, preset }) {
-    const low = !preset && conf > 0 && conf < 0.45; // the recogniser itself was unsure
-    const isUnclear = !!unclear || low;
-    const notes = preset ? Object.fromEntries(targets.filter((l) => preset.notes?.[l]).map((l) => [l, preset.notes[l]])) : {};
-    const need = isUnclear ? [] : targets.filter((l) => !notes[l]);
-    const status = isUnclear ? 'unclear' : need.length ? 'pending' : 'done';
-    const formula = isUnclear ? null : preset ? preset.formula || null : detectFormula(text);
-    const seg = { id, t, text, conf, unclear: isUnclear, notes, terms: preset?.terms || [], status, preset: !!preset, simple: preset?.simple, kind: preset?.kind, exampleNo: preset?.exampleNo, stepNo: preset?.stepNo, formula, marked: false };
+  function addFinal({ id, text, conf, t, unclear }) {
+    const isUnclear = !!unclear || (conf > 0 && conf < 0.45); // the recogniser itself was unsure
+    const seg = { id, t, text, conf, unclear: isUnclear, notes: {}, terms: [], status: isUnclear ? 'unclear' : 'pending', formula: isUnclear ? null : detectFormula(text), notice: null, marked: false };
     setSegments((ss) => [...ss, seg].sort((x, y) => x.t - y.t));
-    if (!need.length) return;
-    queue.current.push({ id, text, to: need });
+    if (isUnclear) return;
+    queue.current.push({ id, text, to: targets });
     flush();
   }
 
   async function flush() {
     if (inflight.current || !queue.current.length) return;
     if (aiRef.current === false) {
-      queue.current.splice(0).forEach((i) => patch(i.id, (s) => ({ status: Object.keys(s.notes || {}).length ? 'done' : 'nokey' })));
+      // no AI: show the original text, and still catch homework by keyword
+      queue.current.splice(0).forEach((i) => patch(i.id, { status: 'nokey', notice: detectNotice(i.text) }));
       return;
     }
-    const key = queue.current[0].to.join(',');
-    const items = queue.current.filter((i) => i.to.join(',') === key).slice(0, 6);
-    queue.current = queue.current.filter((i) => !items.includes(i));
+    const items = queue.current.splice(0, 6);
     inflight.current = true;
     const context = segsRef.current.filter((s) => s.status === 'done').slice(-3).map((s) => s.text);
     try {
-      const r = await post('/api/translate', { items: items.map(({ id, text }) => ({ id, text })), from: speaker.code, to: items[0].to, context });
+      const r = await post('/api/translate', { items: items.map(({ id, text }) => ({ id, text })), from: speaker.code, to: targets, context });
       for (const x of r.items) {
+        const important = x.notice?.type === 'important';
         patch(x.id, (s) => ({
-          text: s.preset ? s.text : x.clean,
-          notes: { ...s.notes, ...x.tr },
-          terms: s.preset ? s.terms : [...new Set([...(s.terms || []), ...x.terms])],
-          formula: s.preset ? s.formula : x.formula || s.formula,
-          unclear: x.unclear,
-          verify: x.verify,
-          status: x.unclear ? 'unclear' : 'done',
+          text: x.clean, notes: { ...s.notes, ...x.tr }, terms: x.terms, formula: x.formula || s.formula, notice: x.notice || null,
+          unclear: x.unclear, verify: x.verify, status: x.unclear ? 'unclear' : 'done',
+          ...(important ? { marked: true, autoMarked: true } : {}),
         }));
+        if (important) {
+          // "this is important for the exam" usually refers to what was just taught: star that line too
+          const i = segsRef.current.findIndex((s) => s.id === x.id);
+          const prev = [...segsRef.current.slice(0, i)].reverse().find((s) => !s.unclear);
+          if (prev) patch(prev.id, { marked: true, autoMarked: true });
+        }
       }
     } catch (e) {
       if (e.status === 503) { aiRef.current = false; setAi(false); }
-      items.forEach((i) => patch(i.id, (s) => ({ status: Object.keys(s.notes || {}).length ? 'done' : e.status === 503 ? 'nokey' : 'error' })));
+      items.forEach((i) => patch(i.id, { status: e.status === 503 ? 'nokey' : 'error', notice: e.status === 503 ? detectNotice(i.text) : null }));
     } finally {
       inflight.current = false;
       if (queue.current.length) setTimeout(flush, 150);
@@ -169,6 +197,13 @@ export default function Room({ query, nav }) {
     flush();
   }
   const addAudio = (id, blob) => setAudio((m) => ({ ...m, [id]: URL.createObjectURL(blob) }));
+  /** Typed instead of spoken (guided class fallback): goes through exactly the same pipeline. */
+  function sayTyped(text) {
+    text = text.trim();
+    if (!text) return;
+    if (phaseRef.current === 'ready') { clock.current.start(); setPhase('live'); }
+    addFinal({ id: 'typed-' + Date.now().toString(36), text, conf: 0.95, t: clock.current.now() });
+  }
 
   /* ---------------- listening ---------------- */
   async function start() {
@@ -186,7 +221,7 @@ export default function Room({ query, nav }) {
         setPhase((p) => (p === 'live' ? 'paused' : p));
       },
     });
-    try { await c.start(); } catch (e) { setError(e.code || 'CAPTURE_FAILED'); return; }
+    try { await c.start(); } catch (e) { setError(e.code || 'CAPTURE_FAILED'); if (touring) { clock.current.start(); setPhase('paused'); } return; }
     cap.current?.stop();
     cap.current = c;
     setEngine(useBrowser ? 'browser' : 'whisper');
@@ -220,7 +255,7 @@ export default function Room({ query, nav }) {
       if (c === 'resume') resume();
       if (c === 'mute') setMuted(true);
       if (c === 'unmute') setMuted(false);
-      setDoubts((d) => [...d, { id, q, phase: 'done', answer: { found: true, via: 'command', text: { mark: 'Marked the last sentence as important ★', resume: 'Class resumed.', mute: 'Spoken answers muted.', unmute: 'Spoken answers on.' }[c] } }]);
+      setDoubts((d) => [...d, { id, q, phase: 'done', answer: { found: true, via: 'command', text: { mark: 'Starred the last line ★', resume: 'Class resumed.', mute: 'Spoken answers muted.', unmute: 'Spoken answers on.' }[c] } }]);
       return;
     }
     if (phaseRef.current === 'live') hold();
@@ -248,10 +283,10 @@ export default function Room({ query, nav }) {
       patch(seg.id, { simpler: r.text });
       if (!mutedRef.current) speak(r.text, mine);
     } catch {
-      patch(seg.id, { simpler: seg.simple?.[mine] || 'Simpler explanations need the AI key.' });
+      patch(seg.id, { simpler: 'Simpler explanations need the AI key.' });
     }
   }
-  const toggleMark = (id) => patch(id, (s) => ({ marked: !s.marked }));
+  const toggleMark = (id) => patch(id, (s) => ({ marked: !s.marked, autoMarked: false }));
 
   /* ---------------- end of class: recap + save ---------------- */
   async function endClass() {
@@ -261,7 +296,6 @@ export default function Room({ query, nav }) {
     abortListening();
     clock.current.pause();
     setInterim('');
-    setTip(null);
     setPhase('ended');
     setFinishing(true);
     for (let i = 0; i < 30 && (inflight.current || queue.current.length); i++) await sleep(200);
@@ -270,7 +304,7 @@ export default function Room({ query, nav }) {
     let recap = null;
     try { recap = await post('/api/recap', { segments: segs, to: targets }); } catch {}
     const l = {
-      id: lessonId.current, course: 'My classes', title: recap?.title || 'Class',
+      id: lessonId.current, course: touring ? 'Guided class' : 'My classes', title: recap?.title || 'Class',
       date: new Date().toISOString().slice(0, 10), mode, from: speaker.code, to: targets, segments: segs, recap, quiz: null,
       doubts: doubts.filter((d) => d.phase === 'done' && d.answer?.via !== 'command').map((d) => ({ q: d.q, answer: { text: d.answer.text, found: d.answer.found, general: d.answer.general, citations: d.answer.citations || [] } })),
     };
@@ -282,13 +316,13 @@ export default function Room({ query, nav }) {
   /* ---------------- render ---------------- */
   if (phase === 'ended') {
     if (finishing) return <div className="center-page"><div className="dots big" aria-hidden><i /><i /><i /></div><h2>Saving your class and preparing your revision kit…</h2></div>;
-    if (!lesson) return <div className="center-page"><h2>Nothing was captured in this class.</h2><button className="btn primary" onClick={() => nav('/')}>Start again</button></div>;
-    return <LessonReview lesson={lesson} audio={audio} nav={nav} justEnded />;
+    if (!lesson) return <div className="center-page"><h2>Nothing was captured in this class.</h2><button className="btn primary" onClick={() => nav('/setup')}>Start again</button></div>;
+    return <LessonReview lesson={lesson} audio={audio} nav={nav} justEnded tour={!!tour} />;
   }
 
   const formulas = formulaBoard(segments);
   const terms = [...new Set(segments.filter((s) => !s.unclear).flatMap((s) => s.terms || []))];
-  const marked = segments.filter((s) => s.marked);
+  const importantCount = segments.filter((s) => (s.notice && !s.unclear) || s.marked).length;
   const recent = segments.slice(-6);
   const unclearRate = recent.length ? recent.filter((s) => s.unclear).length / recent.length : 0;
   const hearing = !recent.length ? null : unclearRate > 0.34 ? 'poor' : unclearRate > 0 ? 'fair' : 'good';
@@ -298,7 +332,13 @@ export default function Room({ query, nav }) {
     ['doubts', 'Ask a doubt', 'hand', doubts.length],
     ['formulas', 'Formulas', 'sparkle', formulas.length],
     ['terms', 'Key terms', 'book', terms.length],
-    ['marked', 'Marked', 'check', marked.length],
+    ['important', 'Important', 'check', importantCount],
+  ];
+  const explore = [
+    { label: 'Tap “I’m lost” on a line', done: segments.some((s) => s.simpler) },
+    { label: 'Star a line with ☆ Mark', done: segments.some((s) => s.marked && !s.autoMarked) },
+    { label: 'Tap a key term for its meaning', done: termOpened },
+    { label: 'Ask “What did I miss?” (one-tap doubt)', done: doubts.some((d) => /miss|छूट/i.test(d.q) && d.phase === 'done') },
   ];
 
   return (
@@ -306,7 +346,7 @@ export default function Room({ query, nav }) {
       <header className="room-head">
         <button className="icon-btn" onClick={() => nav('/')} aria-label="Back"><Icon name="back" size={18} /></button>
         <div className="rh-title">
-          <b>{mode === 'online' ? 'Online class' : 'Offline class'}</b>
+          <b>{touring ? 'Guided class' : mode === 'online' ? 'Online class' : 'Offline class'}</b>
           <span>{speaker.label} <Icon name="arrow" size={12} /> {targets.map((l) => targetOf(l).label).join(' · ')}</span>
         </div>
         {hearing && <span className={'hear ' + hearing} title="How clearly the class is being heard. Poor? Move closer to the teacher or away from fans and chatter.">Hearing: {hearing === 'good' ? 'Good' : hearing === 'fair' ? 'Fair' : 'Poor'}</span>}
@@ -319,28 +359,86 @@ export default function Room({ query, nav }) {
 
       {error && (
         <div className="banner error" role="alert">
-          {ERR[error] || 'Something went wrong with the audio.'}
+          {ERR[error] || 'Something went wrong with the audio.'}{touring ? ' You can still follow the guide by typing each sentence.' : ''}
           <div className="row">
             {!['KEY_NOT_SET', 'NO_SR', 'SR_SILENT'].includes(error) && <button className="btn sm" onClick={start}>Try again</button>}
             {mode === 'online' && source === 'tab' && srSupported() && <button className="btn sm" onClick={() => { setSource('mic'); setError(null); }}>Use microphone instead</button>}
-            <button className="btn sm" onClick={() => nav('/demo')}>Watch the demo instead</button>
           </div>
         </div>
       )}
       {soft && <div className="banner soft">{soft}</div>}
-      {ai === false && <div className="banner soft">The AI key is not set on this server, so you will see live text but not translations, formulas or AI answers. The demo shows the full experience.</div>}
+      {ai === false && <div className="banner soft">The AI key is not set on this server, so you will see live text but not translations, formulas or AI answers.</div>}
 
       <div className="room-body">
         <section className="stage-col" data-tour="transcript">
+          {tour && phase !== 'ready' && step && (
+            <div className={'guide' + (tour.ok ? ' ok' : '')}>
+              <div className="g-top">
+                <span className="g-step">Guided class · {tour.i + 1} of {STEPS.length}</span>
+                <div className="g-dots">{STEPS.map((x, i) => <i key={x.id} className={i < tour.i || (i === tour.i && tour.ok) ? 'done' : i === tour.i ? 'on' : ''} />)}</div>
+                <button className="link small" onClick={endTour}>Exit guide</button>
+              </div>
+              {step.id === 'explore' ? (
+                <>
+                  <h3>{step.title}</h3>
+                  <ul className="g-check">{explore.map((x) => <li key={x.label} className={x.done ? 'done' : ''}><span className="tick">{x.done ? <Icon name="check" size={12} /> : null}</span>{x.label}</li>)}</ul>
+                  <div className="g-end"><span>When you’re ready, end the class to see your <b>revision kit</b>: recap, formula sheet, homework, practice quiz and downloadable notes.</span><button className="btn primary" onClick={endClass}><Icon name="check" size={15} /> End class &amp; see revision kit</button></div>
+                </>
+              ) : !tour.ok ? (
+                <>
+                  <h3>{step.title}</h3>
+                  {step.say ? (
+                    <>
+                      <p className="g-role">{tour.i === 0 ? <>You are the <b>teacher</b> now. This screen is what your <b>student</b> sees, in {myLang.name}.</> : 'Speak this line, as the teacher:'}</p>
+                      <div className="g-say"><span className="lbl">Say</span><p lang="hi">“{phrases[step.say]}”</p></div>
+                      <div className="g-status">{held ? <span>The class is on hold. <button className="link" onClick={resume}>Resume class</button> to speak.</span> : interim ? <span className="g-heard">Hearing: “{interim}”</span> : <span className="muted"><span className="live-dot" /> Listening for you…</span>}</div>
+                      {typing ? (
+                        <form className="g-type" onSubmit={(e) => { e.preventDefault(); sayTyped(typed); setTyped(''); }}>
+                          <input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type the sentence" autoFocus />
+                          <button className="btn primary" type="submit">Send</button>
+                        </form>
+                      ) : (
+                        <div className="g-alt"><button className="link" onClick={() => { setTyping(true); setTyped(phrases[step.say]); }}>Type it instead</button><button className="link" onClick={nextStep}>Skip this step</button></div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <p className="g-role">Switch roles: you are the <b>student</b> now. Tap <b>Hold class</b>, then press and hold the mic on the right and ask:</p>
+                      <div className="g-say"><span className="lbl">Ask</span><p lang="hi">“{phrases.doubt}”</p></div>
+                      <div className="g-alt"><button className="link" onClick={() => ask(phrases.doubt)}>Ask it for me</button><button className="link" onClick={nextStep}>Skip this step</button></div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <h3><span className="g-check-ic"><Icon name="check" size={16} /></span> {successTitle(step.id)}</h3>
+                  <p className="g-result">{successText(step.id, { segments: segments.slice(tour.base), all: segments, mine, myLang, formulas })}</p>
+                  <button className="btn primary" onClick={nextStep}>Next <Icon name="arrow" size={15} /></button>
+                </>
+              )}
+            </div>
+          )}
+
           {phase === 'ready' && segments.length === 0 ? (
             <div className="ready">
-              <h1>{source === 'tab' ? 'Share the tab your class is in' : 'Ready when your class is'}</h1>
-              <p className="wiz-sub">{source === 'tab' ? 'Press Start, pick the Meet, Zoom or YouTube tab, and switch on “Share tab audio”.' : `Press Start and talk, or keep this device near the teacher. Every sentence appears in ${targets.map((l) => targetOf(l).name).join(' and ')}.`}</p>
+              {touring ? (
+                <>
+                  <span className="eyebrow"><Icon name="sparkle" size={13} /> Guided class · about 2 minutes</span>
+                  <h1>You are the teacher.<br />This is your student’s screen.</h1>
+                  <p className="wiz-sub">You will say five short lines. Watch each one turn into {myLang.name}, key terms, a formula card and homework. Then you switch roles and ask a doubt.</p>
+                  {mode === 'online' && <p className="hint">For this guide you speak into your microphone. In a real online class, choose “Share the class tab” in setup.</p>}
+                </>
+              ) : (
+                <>
+                  <h1>{source === 'tab' ? 'Share the tab your class is in' : 'Ready when your class is'}</h1>
+                  <p className="wiz-sub">{source === 'tab' ? 'Press Start, pick the Meet, Zoom or YouTube tab, and switch on “Share tab audio”.' : `Press Start and talk, or keep this device near the teacher. Every sentence appears in ${myLang.name}.`}</p>
+                </>
+              )}
               <button className="startbtn" onClick={start}>
                 <span className="orb"><span className="ring" /><span className="ring r2" /><Icon name={source === 'tab' ? 'laptop' : 'mic'} size={28} /></span>
-                <span><b>{source === 'tab' ? 'Share class tab' : 'Start listening'}</b><small>{source === 'tab' ? 'Text appears every few seconds' : 'Words appear as they are spoken'}</small></span>
+                <span><b>{touring ? 'Start the guided class' : source === 'tab' ? 'Share class tab' : 'Start listening'}</b><small>{source === 'tab' ? 'Text appears every few seconds' : 'Allow the microphone when asked'}</small></span>
               </button>
-              {mode === 'online' && (
+              {!touring && mode === 'online' && (
                 <div className="seg-ctl" role="group" aria-label="Audio source">
                   <button className={source === 'tab' ? 'on' : ''} onClick={() => setSource('tab')}><Icon name="laptop" size={14} /> Tab audio</button>
                   <button className={source === 'mic' ? 'on' : ''} onClick={() => setSource('mic')}><Icon name="mic" size={14} /> Microphone</button>
@@ -353,11 +451,11 @@ export default function Room({ query, nav }) {
               <div className="cols-head" style={{ '--n': targets.length }}>
                 <span />
                 <span>Teacher said · {speaker.label}</span>
-                {targets.map((l, i) => <span key={l}>{targetOf(l).label}{targetOf(l).status === 'beta' ? <em className="beta">beta</em> : null}{targets.length > 1 ? <small>{i === 0 ? ' · you' : ' · classmate'}</small> : null}</span>)}
+                {targets.map((l) => <span key={l}>{targetOf(l).label}{targetOf(l).status === 'beta' ? <em className="beta">beta</em> : null}</span>)}
               </div>
               <div className="list" ref={listRef} onScroll={(e) => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
                 {segments.map((s) => <Row key={s.id} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} />)}
-                {!segments.length && phase === 'live' && <p className="empty-note">Start talking. Finished sentences appear here with their translation.</p>}
+                {!segments.length && <p className="empty-note">Start talking. Finished sentences appear here with their translation.</p>}
               </div>
               <div className={'interim' + (held ? ' paused' : '')} aria-live="off">
                 <span className="live-dot" />
@@ -377,28 +475,37 @@ export default function Room({ query, nav }) {
               </button>
             ))}
           </div>
-          {tab === 'doubts' && <DoubtPanel live={phase === 'live'} held={held} onHold={hold} onResume={resume} doubts={doubts} onAsk={ask} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onJump={jump} lang={mine} canHold={phase !== 'ready'} />}
+          {tab === 'doubts' && <DoubtPanel live={phase === 'live'} held={held} onHold={hold} onResume={resume} doubts={doubts} onAsk={ask} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onJump={jump} lang={mine} canHold={phase !== 'ready'} guidedChip={step?.id === 'explore'} />}
           {tab === 'formulas' && <FormulaBoard formulas={formulas} lang={mine} onJump={jump} onAsk={(q) => ask(q)} />}
-          {tab === 'terms' && <TermsPanel terms={terms} lang={mine} />}
-          {tab === 'marked' && <MarksPanel marked={marked} lang={mine} onJump={jump} onUnmark={toggleMark} />}
+          {tab === 'terms' && <TermsPanel terms={terms} lang={mine} onOpen={() => setTermOpened(true)} />}
+          {tab === 'important' && <ImportantPanel segments={segments} lang={mine} onJump={jump} onUnmark={toggleMark} />}
         </aside>
       </div>
 
       {phase !== 'ready' && (
         <footer className="classbar">
           {phase === 'live'
-            ? <button className="btn hold" onClick={hold}><Icon name="hand" size={16} /> Hold class</button>
+            ? <button className={'btn hold' + (step?.id === 'doubt' && !tour?.ok ? ' attention' : '')} onClick={hold}><Icon name="hand" size={16} /> Hold class</button>
             : <button className="btn" onClick={resume}><Icon name="play" size={14} /> Resume class</button>}
           <button className="btn" onClick={() => { const s = markLatest(); if (s) { setFlash(s.id); setTimeout(() => setFlash(null), 1500); } }} disabled={!segments.length}><span className="star">☆</span> Mark moment</button>
           <button className="btn ask-btn" onClick={() => { setTab('doubts'); document.querySelector('.side')?.scrollIntoView({ behavior: 'smooth' }); }}><Icon name="mic" size={15} /> Ask a doubt</button>
           <button className={'icon-btn' + (muted ? ' on' : '')} onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn spoken answers on' : 'Mute spoken answers'} title={muted ? 'Spoken answers off' : 'Spoken answers on'}><Icon name={muted ? 'mute' : 'volume'} size={17} /></button>
-          <button className="btn end" onClick={endClass}><Icon name="check" size={15} /> End class</button>
+          <button className={'btn end' + (step?.id === 'explore' ? ' attention' : '')} onClick={endClass}><Icon name="check" size={15} /> End class</button>
         </footer>
-      )}
-
-      {tip !== null && phase !== 'ready' && tip < TIPS.length && (
-        <Coach step={{ ...TIPS[tip], action: tip === TIPS.length - 1 ? 'Got it, let me use it' : 'Got it' }} index={tip} total={TIPS.length} label="Quick tips" skipLabel="Hide tips" side="right" onNext={() => setTip(tip + 1)} onSkip={() => setTip(null)} />
       )}
     </div>
   );
+}
+
+function successTitle(id) {
+  return { hello: 'Your student understood you', topic: 'Topic saved as key terms', formula: 'Formula pinned', homework: 'Homework caught', doubt: 'Doubt answered from your class' }[id];
+}
+function successText(id, { segments, all, mine, myLang, formulas }) {
+  const last = [...segments].reverse().find((s) => s.status === 'done' || s.status === 'nokey');
+  if (id === 'hello') return last?.notes?.[mine] ? `What you said became ${myLang.name}: “${last.notes[mine]}” Hindi and English words in your sentence are coloured differently.` : 'Your words appear live. (Translation needs the AI key.)';
+  if (id === 'topic') { const t = last?.terms || []; return t.length ? `“${t.join('”, “')}” is now in Key terms (right). Tap a term to see its meaning in ${myLang.name}.` : 'Subject words you say collect in Key terms (right). Tap one for its meaning.'; }
+  if (id === 'formula') { const f = formulas[0]; return f ? `${f.expr} is on the Formula board with what each symbol means and its unit. Every later example of it gets linked there too.` : 'The formula is on the Formula board.'; }
+  if (id === 'homework') { const n = all.find((s) => s.notice && s.notice.type !== 'important'); return n ? `Caught automatically: “${n.notice.text}” Homework, tests, deadlines and anything “important for the exam” collect under Important, so nothing said once is missed.` : 'Homework collects under Important.'; }
+  if (id === 'doubt') return 'The answer comes from what you just taught, with the time it was said. Doubts that were never taught get a clearly labelled general explanation.';
+  return '';
 }

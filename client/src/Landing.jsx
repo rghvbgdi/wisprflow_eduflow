@@ -4,28 +4,17 @@ export default function Landing({ nav }) {
   return (
     <main className="landing simple">
       <section className="hero-center">
-        <span className="eyebrow"><Icon name="sparkle" size={13} /> Voice-first classroom companion for India</span>
+        <span className="eyebrow"><Icon name="sparkle" size={13} /> A game changer for offline classrooms, and online ones too</span>
         <h1>One teacher.<br /><em>Every language.</em></h1>
-        <p className="lead">Every teacher teaches in the language that comes naturally. Every student follows in the language they understand best, live, in the same class.</p>
-        <p className="offline-note"><Icon name="school" size={15} /><span>Captions already exist for online meetings. EduFlow is built for the <b>offline classroom</b>: noisy rooms, Hindi and English in one sentence, formulas on the board.</span></p>
+        <p className="lead">When the teacher speaks one language and students understand another, students lose the class. It happens in classrooms across India. EduFlow lets every student follow, ask and revise in the language they understand best.</p>
+        <button className="btn primary hero-cta" onClick={() => nav('/setup')}><Icon name="mic" size={20} /> Set up my class <Icon name="arrow" size={18} /></button>
+        <p className="hero-meta">Guided · about 2 minutes · offline or online · no sign-up</p>
       </section>
-
-      <section className="two-paths">
-        <button className="path demo" onClick={() => nav('/demo')}>
-          <span className="p-step">1</span>
-          <span className="p-ic"><Icon name="play" size={26} /></span>
-          <b>Watch the 2-minute demo</b>
-          <span>An automated walkthrough of a Hindi + English physics class. Sit back: it shows every feature, step by step.</span>
-          <span className="p-go">Play demo <Icon name="arrow" size={16} /></span>
-        </button>
-        <button className="path path-setup" onClick={() => nav('/setup')}>
-          <span className="p-step">2</span>
-          <span className="p-ic"><Icon name="mic" size={26} /></span>
-          <b>Set up my class</b>
-          <span>Offline or online. Four quick steps and a mic check, then just talk in Hindi, English or both.</span>
-          <span className="p-go">Start setup <Icon name="arrow" size={16} /></span>
-        </button>
-      </section>
+      <ol className="flow-strip" aria-label="How it works">
+        <li><span className="n">1</span>Pick your class and language</li>
+        <li><span className="n">2</span>Speak, and watch it understood</li>
+        <li><span className="n">3</span>Ask doubts, get your revision kit</li>
+      </ol>
     </main>
   );
 }

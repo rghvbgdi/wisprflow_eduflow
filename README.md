@@ -16,35 +16,31 @@ Without Docker (Node 20+): `cd server && npm i && npm start`, then `cd client &&
 
 Use **Chrome or Edge** for instant live text. Other browsers fall back to AI transcription automatically.
 
-## Two ways in (home page)
+## Start here: one button
 
-1. **Watch the 2-minute demo.** A fully automated walkthrough of a scripted Hindi + English physics class (simulated teacher audio, clearly labelled; no microphone or key needed). Captions explain each step as it happens, a tap ring shows every action, and you can pause or jump between chapters:
-   - live class
-   - formula board
-   - noisy room
-   - asking a doubt
-   - staying on track
-   - revision kit
-2. **Set up my class.** Four quick steps:
-   - where the class is (offline or online)
-   - what the teacher speaks
-   - what you want it in
-   - a **live mic check**, where you speak and see your words before the class starts
+The home page has a single **Set up my class** button:
+1. Choose offline or online.
+2. Choose what the teacher speaks.
+3. Choose the one language you understand best.
+4. Do a **live mic check**: speak and see your words.
 
-   Then four short tips appear as you go and move on by themselves, and you are free to use it.
+Then choose **Start the guided class** (about 2 minutes):
 
-**Optional natural narration for the demo:** accept the Orpheus TTS terms once at console.groq.com (playground, `canopylabs/orpheus-v1-english`), then run:
+- **You play the teacher**, while the screen shows what your student sees. You are asked to say five short lines, and each one shows a feature as it happens:
+  1. *hello*: your sentence appears in the student's language
+  2. *the topic*: it is saved as a key term
+  3. *a formula*: it is pinned on the formula board
+  4. *homework*: it is caught automatically
+- **Then you switch roles** and ask a doubt as the student; it is answered from the class.
+- **"Your turn" checklist:** I'm lost, ☆ Mark, tap a key term, "what did I miss?".
+- **End class:** a short guided tour of the revision kit, covering the recap, formula sheet, homework & important, practice quiz, ask after class, and download notes.
 
-```bash
-cd server && GROQ_API_KEY=your_key node scripts/make-demo-voice.mjs
-```
-
-This writes `client/public/demo/*.mp3`. Without these files the demo runs with captions only. It never uses the browser's robotic voice.
+Every spoken step also has **Type it instead** and **Skip**, so the guide never gets stuck. You can also skip the guide and go straight to a class.
 
 ## The flow (real class)
 
 1. **Choose the class type:** *Offline class* (your phone listens in the room) or *Online class* (we listen to the Meet, Zoom or YouTube tab).
-2. **Choose the languages:** what the class is spoken in, and what you want it in (up to 3, side by side for classmates). Tap, or say it.
+2. **Choose the languages:** what the class is spoken in, and the one language you want it in.
 3. **Start listening.** Words appear **as they are spoken**. About a second after each sentence ends, it appears cleaned up and translated:
    - English terms heard in Devanagari are fixed (`फोर्स` → *force*).
    - Numbers and formulas are kept exact, and checked after translation.
@@ -52,7 +48,7 @@ This writes `client/public/demo/*.mp3`. Without these files the demo runs with c
    - **Ask a doubt:** press **Hold class**, then *press and hold* the mic and speak, or type (formulas welcome), or tap a one-tap doubt such as "What did I miss in the last 2 minutes?". The AI reads the class transcript for every kind of doubt (what did I miss, summarise, explain the example, where was X), and answers **from the class** with tappable timestamps. Doubts that were not taught get a clearly labelled **general explanation**, step by step for calculations. If browser recognition hears nothing, the recorded audio is sent to Whisper, so a question is never lost.
    - **Formula board:** every formula the teacher states, *even in words* ("force equals mass into acceleration"), is pinned with what each symbol means, its unit, and every place it was used: introduced, rearranged (`a = F / m`), and worked examples (`F = 5 × 2 = 10 N`), each linked to the moment.
    - **Key terms**, with a meaning on tap.
-   - **Marked ☆** important moments.
+   - **Important:** homework, tests and deadlines the teacher *says out loud* are caught automatically ("homework: page 112, questions 3 and 4", "test on Monday"). Lines the teacher calls "important for the exam" are starred automatically, along with lines you star yourself.
 5. **On every sentence:** Mark ☆, Listen, **I'm lost** (simpler explanation), and Replay audio for unclear passages.
 6. **Hearing meter** (Good / Fair / Poor) for noisy classrooms.
 7. **End class: the revision kit.** You get:

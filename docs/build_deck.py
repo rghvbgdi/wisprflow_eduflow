@@ -74,8 +74,8 @@ slide("What makes it different", "Features designed for real classrooms",
   ul([
    "<b>One-tap 'I'm lost'.</b> Re-explains any sentence in simpler words, in the learner's language, using only what the teacher said.",
    "<b>Side-by-side languages.</b> Up to three languages at once, so classmates with different home languages follow the same class.",
-   "<b>Mark important moments.</b> One tap marks a sentence for exam revision.",
-   "<b>Revision kit.</b> Recap, formula sheet, a practice quiz made only from the class, voice search and downloadable notes. A 2-minute automated demo shows every feature, and a 4-step setup with a mic check gets a real class running."])))
+   "<b>Homework catcher.</b> Homework, tests and deadlines said once, out loud, are caught automatically, and lines the teacher calls important for the exam are starred.",
+   "<b>Revision kit.</b> Recap, formula sheet, a practice quiz made only from the class, voice search and downloadable notes. A 2-minute guided class lets a first-time user play the teacher and see every feature work on their own voice."])))
 
 # 7 ---------------------------------------------------------------
 slide("What is working today", "What is real, what is simulated",
