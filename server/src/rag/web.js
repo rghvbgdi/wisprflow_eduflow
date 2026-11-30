@@ -66,11 +66,20 @@ async function viaRest(query) {
   return (d.results || []).map((x) => ({ title: x.title, url: x.url, content: String(x.content || '').slice(0, 700) }));
 }
 
+const rejected = (e) => e?.status === 401 || e?.status === 403 || /unauthori[sz]ed|invalid api key|missing or invalid/i.test(String(e?.message));
+
+/** Start the Tavily MCP server in the background at boot (the first npx start takes ~10 s), only when a key is set. */
+export function warmUpWebSearch() {
+  if (!webAvailable()) return;
+  getSearchTool().then(() => console.log('[web] Tavily MCP ready')).catch((e) => { tool = null; console.warn('[web] Tavily MCP not started (REST fallback will be used):', String(e.message).slice(0, 120)); });
+}
+
 export async function searchWeb(query) {
   try { return { via: 'mcp', results: await viaMcp(query) }; }
   catch (e) {
-    console.warn('[web] Tavily MCP failed, using the REST API:', String(e.message).slice(0, 140));
     tool = null;
+    if (rejected(e)) throw Object.assign(new Error('Tavily rejected the API key'), { status: 401, code: 'WEB_KEY_INVALID' });
+    console.warn('[web] Tavily MCP failed, using the REST API:', String(e.message).slice(0, 140));
     return { via: 'rest', results: await viaRest(query) };
   }
 }

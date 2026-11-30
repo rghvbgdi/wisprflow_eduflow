@@ -2,7 +2,7 @@
 
 **Theme:** Inclusive education · Wispr Flow × Scaler, *Build for Bharat*, Round 2
 
-A voice-first classroom companion. The teacher speaks Hindi, English or both in one sentence. You follow every sentence **live in your own language**, ask out loud what you missed, and revise the class later.
+A voice-first classroom companion for India. The teacher speaks Hindi, English or both in one sentence. The student follows every sentence **live in their own language**, and a **crew of AI agents** finds it in the NCERT textbook, explains it, draws it and captures homework with its page number, but **only when the student asks**.
 
 ## Run it (one command, no keys needed)
 
@@ -10,129 +10,132 @@ A voice-first classroom companion. The teacher speaks Hindi, English or both in 
 docker compose up --build
 ```
 
-Open **http://localhost:8080**. No `.env` and no keys are required to start. With no key, live text (browser recognition) and the guided class work; translation, AI answers and tab audio show a clear "AI key not set" state. Add `GROQ_API_KEY` (free at console.groq.com) for the full experience. `.env.example` lists every variable.
+Open **http://localhost:8080** and press **Start demo**. No `.env` and no keys are needed to start. With no key, the app still starts and shows a clear "AI key not set" state: live text (browser recognition), the textbook index and passage search keep working. Add `GROQ_API_KEY` (free at console.groq.com) for translation, answers and the agents, and `TAVILY_API_KEY` (free at tavily.com) for web search. `.env.example` lists every variable.
 
 Without Docker (Node 20+), two terminals:
-1. **Server:** `cd server && npm install && GROQ_API_KEY=your_key TAVILY_API_KEY=your_key npm start`
+1. **Server:** `cd server && npm install && npm start` (add `GROQ_API_KEY=… TAVILY_API_KEY=…` before `npm start`, or export them)
 2. **Client:** `cd client && npm install && npm run dev`, then open http://localhost:5173
 
-That is all. The server **starts its own Chroma vector database** (from the native binaries bundled with the `chromadb` npm package, so no Python or Docker is needed) and indexes the textbook on the first start (about 30 seconds, once; the index is saved in `server/chroma_data`).
+The server **starts its own Chroma vector database** (native binaries from the `chromadb` npm package: no Python, no second terminal) and indexes the bundled textbook on first start (about 30 to 60 seconds, once; saved in `server/chroma_data`).
 
-Use **Chrome or Edge** for instant live text. Other browsers fall back to AI transcription automatically.
+Use **Chrome or Edge** for instant live text. Other browsers fall back to AI transcription automatically. Keep `KEY=value` lines in `.env` free of spaces around `=`.
 
-## Start here: one button
+## The demo in 3 minutes
 
-The home page has a single **Set up my class** button:
-1. Choose offline or online.
-2. Choose what the teacher speaks.
-3. Choose the one language you understand best.
-4. Do a **live mic check**: speak and see your words.
+**Start demo → 3 setup steps.** The best choices are pre-selected: *Hindi + English* (best use case) and *English* (recommended), then a live mic check.
 
-Then choose **Start the guided class** (about 2 minutes):
+The **guided demo** starts with the **teacher**: the uploaded textbook (large cover) and a **syllabus map** where you pick today's chapter and topics. Then a small, draggable card walks the student side in 6 stages, each stacking several features on **one message**:
 
-- **You play the teacher**, while the screen shows what your student sees. You are asked to say five short lines, and each one shows a feature as it happens:
-  1. *hello*: your sentence appears in the student's language
-  2. *the topic*: it is saved as a key term
-  3. *a formula*: it is pinned on the formula board
-  4. *homework*: it is caught automatically
-- **Then you switch roles** and ask a doubt as the student; it is answered from the class.
-- **"Your turn" checklist:** I'm lost, ☆ Mark, tap a key term, "what did I miss?".
-- **End class:** a short guided tour of the revision kit, covering the recap, formula sheet, homework & important, practice quiz, ask after class, and download notes.
+1. **Teach from the book:** one line with a formula: translated, formula pinned, **Book Agent** finds it, **See page** opens the real page.
+2. **One problem, three agents:** the cabinet question from Chapter 9 (p. 128): **Book Agent** (same question), **Visual Agent** (force diagram), **Language Agent** (simpler explanation).
+3. **Homework, page and doubt:** homework goes into *Notes*; the Book Agent finds its page (44); **⚑ Doubt** saves it with that page.
+4. **Beyond the book:** "Who wrote Julius Caesar?": the crew offers a **web search** (Tavily MCP), only if you say yes.
+5. **Syllabus coverage:** **Check coverage** shows covered / touched / not covered, plus a catch-up list.
+6. **Wrap up:** **End class**, then a **Next-by-Next revision-kit tour**: coverage, recap, formula sheet, homework, practice quiz.
 
-Every spoken step also has **Type it instead** and **Skip**, so the guide never gets stuck. You can also skip the guide and go straight to a class.
+Every spoken step has **Type it** and **Skip stage**, so the guide never gets stuck.
 
-## The flow (real class)
+## The crew: multi-agent orchestration
 
-1. **Choose the class type:** *Offline class* (your phone listens in the room) or *Online class* (we listen to the Meet, Zoom or YouTube tab).
-2. **Choose the languages:** what the class is spoken in, and the one language you want it in.
-3. **Start listening.** Words appear **as they are spoken**. About a second after each sentence ends, it appears cleaned up and translated:
-   - English terms heard in Devanagari are fixed (`फोर्स` → *force*).
-   - Numbers and formulas are kept exact, and checked after translation.
-4. **Feature panels stay visible beside the class:**
-   - **Ask book:** questions answered from the Class IX Science textbook with page links; web search only with permission (see below).
-   - **Ask a doubt:** press **Hold class**, then *press and hold* the mic and speak, or type (formulas welcome), or tap a one-tap doubt such as "What did I miss in the last 2 minutes?". The AI reads the class transcript for every kind of doubt (what did I miss, summarise, explain the example, where was X), and answers **from the class** with tappable timestamps. Doubts that were not taught get a clearly labelled **general explanation**, step by step for calculations. If browser recognition hears nothing, the recorded audio is sent to Whisper, so a question is never lost.
-   - **Formula board:** every formula the teacher states, *even in words* ("force equals mass into acceleration"), is pinned with what each symbol means, its unit, and every place it was used: introduced, rearranged (`a = F / m`), and worked examples (`F = 5 × 2 = 10 N`), each linked to the moment.
-   - **Key terms**, with a meaning on tap.
-   - **Important:** homework, tests and deadlines the teacher *says out loud* are caught automatically ("homework: page 112, questions 3 and 4", "test on Monday"). Lines the teacher calls "important for the exam" are starred automatically, along with lines you star yourself.
-5. **On every sentence:** Mark ☆, Listen, **I'm lost** (simpler explanation), and Replay audio for unclear passages.
-6. **Hearing meter** (Good / Fair / Poor) for noisy classrooms.
-7. **End class: the revision kit.** You get:
-   - a recap and key terms in each language
-   - a **formula sheet**
-   - a **practice quiz** made only from the class, with each answer linked to the moment it was taught
-   - doubts you can ask about the past class
-   - search, and **Download notes** or Print
+> One question. Four specialist agents. One trusted answer, in your language.
 
-   Classes are saved in the browser under *Saved lessons*.
+| Agent | Role | Barrier it removes | Backed by |
+|---|---|---|---|
+| **Class Agent** | Remembers what the teacher said | "I missed the explanation" | `server/src/qa.js` (answers only from the transcript, with timestamps) |
+| **Book Agent** | Finds it in the textbook (chapter, section, page, passage, figures); resolves homework like "Ch 3 exercise Q10" to its page | No trusted material | `server/src/rag/` (LangChain + Chroma) |
+| **Visual Agent** | Draws force, flow, concept and graph diagrams from what was said | Hard to picture it | `server/src/diagram.js` (validated; numbers must be said) |
+| **Language Agent** | Explains the answer in the student's language, keeping terms, numbers and page references | Learning in a second language | `server/src/rag/agent2.js` |
+
+- **Ask the crew** (Crew tab): a **Conductor** plans which agents a question needs, runs Class and Book **in parallel**, then Visual and Language, and streams progress live (`POST /api/crew/ask`, NDJSON). Agents that are not needed are shown greyed out with the reason. Neither class nor book covers it? The crew **offers a web search** instead of guessing.
+- **Per message, student's choice:** under every teacher message, **Call crew** opens the four agents; pick one and only that agent runs. You can also pick an agent in the right bar first, then tap a message on the left. Nothing runs automatically.
+- Class and Book answer in English (the source of truth); the Language Agent produces the student's language and validates that numbers and page references survived.
+
+## Crew flow: talk to the agents
+
+Every message in the left column is numbered (**#1, #2…**). Use the mic or the text box in the Crew tab:
+
+- “**Book Agent, run on message 3**”, “**Visual agent on the last one**”, “**Class agent and Visual agent on 2**”, “**Book agent on 2 and Visual agent on 3**”.
+- “**Language agent, do this**” (no message named) opens a small **“Which message?”** pop-up with the latest messages, or type a number.
+- Works in English and Hindi/Hinglish (“बुक एजेंट मैसेज तीन”). Ordinary questions (“What does the book agent do?”) are *not* treated as commands. Out-of-range numbers, messages still being translated and ambiguous requests get a short on-screen explanation instead of guessing. The class mic resumes by itself afterwards.
+
+## Teacher view: what is the class finding confusing?
+
+Open **Teacher view** (top bar, `#/teacher`). It shows a **class code**. Students enter it in their **Doubts** tab and press **Send to teacher** on a doubt they saved.
+
+- **Live heat map:** doubts on the same sentence (even worded slightly differently by each student's recognition) are grouped: "**3 students stuck**" on 04:10, with each student's note in their own language (Tamil, Telugu…), and the book pages they opened.
+- **How could I re-explain?** An AI suggestion, grounded in the teacher's own sentence and the matching book passage (no invented numbers or facts), with a short line the teacher can say. Student notes are treated as untrusted data.
+- **Mark re-explained:** the student's doubt card shows "✓ Your teacher addressed this".
+- **Privacy by design:** nothing is sent unless the student presses *Send*; students are anonymous ("Student 3"); no audio; stored in server memory only and cleared on restart. Works across devices (server-sent events), including two tabs on one laptop. **Try it with demo classmates** adds clearly labelled demo data so one person can show it.
+
+## Whole interface in your language
+
+Choose Hindi, Telugu, Tamil… and the interface (not the teacher's words) switches: UI strings are translated in batches by `/api/i18n` (cached in memory and in the browser), so any of the 10 languages works without hand-written dictionaries. Hindi and English are tested end to end; the others are marked **beta**.
 
 ## Ask your textbook (RAG with LangChain + Chroma)
 
-Next to *Ask a doubt*, every student has **Ask book** (also a button in the class bar, and in the revision kit): ask a question from the bundled **NCERT Class IX Science** textbook, by voice (press and hold) or text, in any language.
-
 ```
-question (Hindi / Hinglish / English / ...)
-   │  LangChain: prompt | ChatGroq | JSON parser      →  English search query (only when needed)
-   ▼
-Chroma (cosine similarity, top-6 of 742 chunks)       ←  PDF → PDFLoader → chapter map from the book's contents
-   │                                                       → RecursiveCharacterTextSplitter (900/150)
-   │                                                       → local embeddings (all-MiniLM-L6-v2, no key)
-   ▼
-LangChain: prompt | ChatGroq | JSON parser            →  answer ONLY from the retrieved text, in the student's language,
-   │                                                       with chapter + page links that open the PDF at that page
-   ▼
-not in the book?  →  "This isn't in your book. Want me to search the web?"  [Yes] [No]
-                       Yes → Tavily web search through its MCP server (LangChain MCP adapter, REST fallback),
-                             answer summarised in the student's language + source links to open
+question → [guardrails] → [semantic cache] → Chroma top-k (cosine, metadata filters) → keyword re-rank
+        → LangChain prompt | ChatGroq (sources wrapped as DATA) → output guardrail → answer + page citations
 ```
 
-- **Only this one book is ever indexed.** No uploads. The index is rebuilt only if the PDF or chunking settings change.
-- **"Is it in the book?"** is decided in two steps, measured on this book: a best-match cosine similarity below 0.30 is rejected straight away; otherwise the model must confirm that the retrieved text really answers the question. Related-but-unanswered questions are refused too (for example the book says the *reason* sound is faster in solids is for higher classes, so that "why" is correctly "not in the book").
-- **Permission first.** The server refuses any web search unless the request carries the student's explicit consent. Declining makes no web call.
-- **Honest fallbacks.** No Groq key: the best passages are shown without an answer. No Tavily key: "Yes" opens a normal web search in a new tab. If Chroma cannot start, the panel says so and everything else keeps working.
+- **Pipeline:** PDF → `PDFLoader` → chapter map from the book's contents → `RecursiveCharacterTextSplitter` (900/150) → local embeddings (`all-MiniLM-L6-v2`, no key) → Chroma. 742 chunks, each with document id, page, printed page, chapter, **section**, chunk id, parent id and chunk type.
+- **Big page viewer:** "See page" opens the real PDF page (with diagrams) in a large window, with the matched passage highlighted, figures and the page text.
+- **Prompt-injection defence:** weighted signals plus a one-shot AI judge only for borderline inputs; retrieved text is sanitised and wrapped in tags as untrusted data; the system prompt forbids following instructions inside it; generated answers are checked against the retrieved passages (numbers, key-word coverage, no secret leakage) with **no extra AI call**. Failures fall back to the normal "not in your book" answer.
+- **Input guardrails:** empty, over-long (`RAG_MAX_QUESTION`), symbol-only and manipulative inputs are rejected with a clear message.
+- **Semantic cache:** similar questions reuse a validated answer (cosine ≥ `SEMCACHE_THRESHOLD`, default 0.82); entries are keyed by document version, filters, language and mode; only successful, validated answers are stored (`server/.semcache/`, gitignored).
+- **Metadata filters** (optional, API): `filters: { docId, page | pages:[a,b], chapter, section }` apply inside the vector query, so the keyword re-rank sees the same scope.
+- **Optional language adaptation** (Book tab): *Original book answer* stays untouched; *Translate / Explain in My Language* calls the Language Agent only on **Generate Answer**, validates numbers/page references, and is cached per language.
+- **Web search only with permission:** the server refuses `/api/book/web` without `consent: true`. Tavily is reached through its **MCP server** (LangChain MCP adapter), with a REST fallback; with no key, "Yes" opens a normal web search.
+- **Lightweight logs:** `[guard]`, `[cache]`, `[retrieval]`, `[agent1]`, `[agent2]`, `[crew]` with timings. Questions are logged as a short hash and length, never as text; keys are never logged.
 
-| Variable | Used for |
-|---|---|
-| `GROQ_API_KEY` | answers, query rewriting, translation |
-| `TAVILY_API_KEY` | web search for out-of-book questions (free key at tavily.com) |
-| `CHROMA_URL`, `CHROMA_PATH` | optional: use your own Chroma / change where the index is stored (default: started automatically on port 8765) |
+## Live class features
+
+- **Live translation:** words appear as they are spoken; about a second after each sentence it appears cleaned and translated (Devanagari English words fixed, numbers and formulas kept exact and checked after translation).
+- **Formulas** are pinned with symbols, units and every use (introduced, rearranged, worked examples); **Notes** catches homework, tests and deadlines said out loud; lines called "important for the exam" are starred.
+- **On every message:** ☆ Mark, Listen, **I'm lost** (simpler explanation), ⚑ Doubt, **Call crew**, **✦ Draw this**.
+- **Doubts tab** (for the student): saved messages with time, a note in any language and the book page; copy them for the teacher.
+- **Library chip** (header): the selected textbook with its first-page cover; click for the list of books.
+- **Revision kit:** recap, formula sheet, practice quiz made only from the class, ask-after-class, download or print notes. Classes are saved in the browser under *Saved lessons*.
 
 ## Honest by design
 
-- **Unclear audio** (low recognition confidence, or speech the AI judges garbled) is marked and **not translated**. You can replay the clip. It never guesses.
-- **Answers** come only from the transcript, with citations checked against real sentences. Time-window questions ("last two minutes") are answered by a deterministic engine, not a model.
-- **Whisper hallucinations** on silence ("Thank you", "END", or its own prompt) are filtered out.
-- **Languages:** Hindi and English are tested end to end. Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam and Punjabi are marked **beta**: AI translation that works but has not been evaluated.
+- Answers come only from the class transcript or the book, with citations checked against real sentences or retrieved passages. Nothing is invented; "not found" is a normal answer.
+- Whisper hallucinations on silence ("Thank you", its own prompt) are filtered out.
+- Rate limits (free Groq tier): the server retries on `qwen3.8-27b`, then `gpt-oss-20b`.
+- One textbook is bundled (NCERT Class IX Science); the library is a list so more books can be added later, but **upload is not built yet**.
+- Hindi and English are evaluated; other languages are beta.
 
-## How it works
+## Configuration
 
-```
-Browser                                            Server (Node/Express, stateless)
- mic ──> live speech recognition (instant words)
-         └─ each finished sentence ─────────────> /api/translate  gpt-oss-120b (Groq): clean-up, translations, key terms, formula + its symbols
- tab audio / no live recognition ── 5 s audio ──> /api/stt        Whisper large-v3 (Groq) + hallucination filter
- doubt (hold-to-speak or typed) ──────────────> /api/ask         grounded answer with citations, or a labelled general explanation
- end of class ────────────────────────────────> /api/recap, /api/quiz   recap, key-term meanings, practice questions
- lessons saved in localStorage (audio clips stay in memory only)
-```
-
-- **Translation:** sentences are batched, with one request in flight at a time. Each sentence is translated once for all chosen languages.
-- **Rate limits:** if the primary model is rate-limited (free tier), the server retries on `qwen3.8-27b`, then `gpt-oss-20b`.
-- **Silent recognition:** a watchdog detects browsers whose live recognition does nothing (e.g. Brave or Chromium) and switches to Whisper automatically.
-
-Code: `client/src/engine.js` (capture), `client/src/Room.jsx` (live class), `server/src/ai.js` (translation, recap, meanings), `server/src/qa.js` (grounded answers).
-
-## What needs a key
-
-| Variable | Enables | Without it |
+| Variable | Used for | Without it |
 |---|---|---|
-| `GROQ_API_KEY` | Translation, formula extraction, AI answers, recap, quiz, term meanings, tab-audio and fallback transcription | Live text in Chrome/Edge, the guided class (type or speak), and built-in search all still work; the screen says "AI key not set" |
+| `GROQ_API_KEY` | translation, agents, textbook answers, UI translation, tab-audio transcription | App starts; screens say "AI key not set"; passage search works |
+| `TAVILY_API_KEY` | web search (via MCP) when the student agrees | "Yes" opens a normal web search |
+| `CHROMA_URL`, `CHROMA_PATH`, `CHROMA_AUTOSTART` | use your own Chroma / change index location | Chroma starts itself on port 8765 |
+| `SEMCACHE_THRESHOLD`, `SEMCACHE`, `RAG_MAX_QUESTION` | cache similarity, disable cache, max question length | defaults 0.82 / on / 500 |
 
-## Deploy (live link)
+## Code map
 
-One Railway service: **New Project → Deploy from GitHub repo**. Railway uses the root `Dockerfile`. Then:
-- Add `GROQ_API_KEY` under Variables.
-- Under Settings, Networking, choose **Generate Domain**. It's HTTPS, which the microphone needs.
+`client/src/Room.jsx` live class and guided demo · `crew/` crew panel and agent cards · `LineCrew.jsx` per-message agents · `MyDoubts.jsx` · `SourceViewer.jsx` · `i18n.jsx`
+`client/src/Teacher.jsx` teacher view · `voice/crewCommand.js` · `room/roomSync.js` · `server/src/room.js` + `teacher.js` · `server/src/crew/` Conductor, agents, line crew · `server/src/rag/` ingest, book, guard, semcache, filters, agent2 · `server/src/qa.js` class answers · `server/src/ai.js` translation · `server/src/diagram.js` · `server/src/i18n.js`
 
 ## Tests
 
-`cd server && npm test`: grounded Q&A, number and formula protection, and the Whisper hallucination filter.
+`cd server && npm test`: grounded class Q&A, crew-flow voice parsing, teacher-view rooms, guardrails (injection, input, output), semantic cache, metadata filters, Language Agent validation, diagram validation, Conductor planning and homework-page parsing (47 tests, including the voice-command parser, the teacher-view rooms and syllabus coverage).
+
+## Deploy (optional live link)
+
+The same single Docker image runs anywhere that runs containers. **Needs about 1 GB of RAM** (local embeddings + vector database) and **HTTPS** (browsers only allow the microphone on HTTPS or localhost).
+
+| Host | Steps |
+|---|---|
+| **Railway** | New Project → Deploy from GitHub repo (uses `Dockerfile` + `railway.json`) → Variables: `GROQ_API_KEY`, `TAVILY_API_KEY` → add a **Volume** mounted at `/app/chroma_data` → Settings → Networking → **Generate Domain** |
+| **Render** | New → Blueprint → pick this repo (uses `render.yaml`: Docker, 1 GB disk at `/app/chroma_data`, health check `/healthz`) → enter the two keys in the dashboard |
+| **Any VM / Fly.io / Cloud Run** | `docker compose up --build -d` behind an HTTPS reverse proxy; map the container port 4000 |
+
+- **Health check:** `GET /healthz` → `{"ok":true,"book":"ready"}` (works with no keys).
+- **Keys are optional:** with none set, the app starts and shows "AI key not set". Never commit keys; set them only in the host's dashboard.
+- **Persistence:** the vector index is rebuilt in about a minute if the volume is lost. Teacher-view rooms live in memory, so run **one instance** (no autoscaling).
+- **Check after deploy:** open the URL → main screen loads → *Start demo* → the header shows the book chip "Added".
+
+Full checklist: [`docs/HOSTING.md`](docs/HOSTING.md).

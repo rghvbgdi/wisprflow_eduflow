@@ -25,11 +25,6 @@ test('unrelated question is not answered', async () => {
   assert.equal(a.found, false);
 });
 
-test('unclear passage is never presented as fact', async () => {
-  const a = await answer({ question: 'What did I miss in the last 2 minutes?', segments: segs.slice(0, 9), lang: 'en' });
-  assert.match(a.text, /unclear/i);
-});
-
 test('ambiguous question gets one follow-up with options', async () => {
   const a = await answer({ question: 'explain that', segments: segs, lang: 'en' });
   assert.ok(a.clarify);

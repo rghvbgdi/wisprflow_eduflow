@@ -1,3 +1,4 @@
+import CoverageCard from './syllabus/CoverageCard.jsx';
 import { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 import { post } from './api.js';
@@ -11,13 +12,12 @@ import { formulaBoard, pick, TYPE_LABEL, NOTICE_LABEL } from './formula.js';
 import { searchLessons, saveLesson } from './lessons.js';
 
 const KIT_TOUR = [
-  { id: 'recap', target: '#rv-recap', title: 'Your class, summarised', body: 'A recap of what was taught, in your language, with the key terms and their meanings. Tap Listen to hear it.' },
-  { id: 'sheet', target: '#rv-sheet', title: 'Formula sheet', body: 'Every formula from the class with what each symbol means, its unit, and every place it was used. Tap a time to jump to that moment.' },
-  { id: 'important', target: '#rv-important', title: 'Homework and important points', body: 'Homework, tests and deadlines said out loud, plus every line starred as important. Nothing said once is lost.' },
-  { id: 'quiz', target: '#rv-quiz', title: 'Practice quiz from this class', body: 'Questions made only from what was taught. Pick an answer to check yourself; each one links back to the moment it was explained.' },
-  { id: 'ask', target: '#rv-ask', title: 'Still have a doubt? Ask after class', body: 'Ask anything about this class, by voice or text, even days later.' },
-  { id: 'notes', target: '[data-tour=notes]', title: 'Take your notes anywhere', body: 'Download everything as notes, or print them: recap, formula sheet, homework, starred lines, your doubts and the transcript.' },
-  { id: 'done', center: true, title: 'That’s EduFlow', body: 'Every class you run is saved under Saved lessons, searchable by voice. Start a real class whenever you are ready: offline or online.', action: 'Set up a real class' },
+  { id: 'coverage', target: '#rv-coverage', title: 'Syllabus coverage', body: 'What today’s class covered of the book, what was only touched, and what to catch up on, with page numbers.' },
+  { id: 'recap', target: '#rv-recap', title: 'Recap', body: 'The class summarised in your language, with key terms and their meanings. Tap Listen to hear it.' },
+  { id: 'sheet', target: '#rv-sheet', title: 'Formula sheet', body: 'Every formula with what each symbol means, its unit and where it was used. Tap a time to jump back.' },
+  { id: 'important', target: '#rv-important', title: 'Homework and important points', body: 'Homework, tests and deadlines said out loud, plus starred lines. Nothing said once is lost.' },
+  { id: 'quiz', target: '#rv-quiz', title: 'Practice quiz', body: 'Questions made only from this class, each linked to the moment it was taught.' },
+  { id: 'done', center: true, title: 'That’s EduFlow', body: 'One teacher, every language: live translation, a crew of agents on the textbook, and a class that is saved and searchable.', action: 'Finish' },
 ];
 
 function notesText(lesson, lang, formulas) {
@@ -35,13 +35,13 @@ function notesText(lesson, lang, formulas) {
     L.push('');
   }
   if (lesson.recap?.keyTerms?.length) { L.push('KEY TERMS'); for (const k of lesson.recap.keyTerms) L.push(`- ${k.term}: ${k.meaning?.[lang] || ''}`); L.push(''); }
-  const notices = segs.filter((s) => s.notice && !s.unclear);
+  const notices = segs.filter((s) => s.notice);
   if (notices.length) { L.push('HOMEWORK & ANNOUNCEMENTS'); for (const s of notices) L.push(`* ${NOTICE_LABEL[s.notice.type] || 'Note'}: ${s.notice.text}  [${mmss(s.t)}]`); L.push(''); }
   const marked = segs.filter((s) => s.marked);
   if (marked.length) { L.push('STARRED AS IMPORTANT'); for (const s of marked) L.push(`* [${mmss(s.t)}] ${s.notes?.[lang] || s.text}`); L.push(''); }
   if (lesson.doubts?.length) { L.push('MY DOUBTS'); for (const d of lesson.doubts) L.push(`Q: ${d.q}`, `A: ${d.answer.text}${d.answer.general ? ' (general explanation, not from the class)' : ''}`, ''); }
   L.push('TRANSCRIPT');
-  for (const s of segs) L.push(`[${mmss(s.t)}] ${s.text}${s.unclear ? '  (audio unclear)' : ''}`, ...(s.notes?.[lang] ? [`        ${s.notes[lang]}`] : []));
+  for (const s of segs) L.push(`[${mmss(s.t)}] ${s.text}`, ...(s.notes?.[lang] ? [`        ${s.notes[lang]}`] : []));
   return L.join('\n');
 }
 
@@ -110,6 +110,7 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
   const [hearing, setHearing] = useState(false);
   const [flash, setFlash] = useState(null);
   const [kit, setKit] = useState(touring ? 0 : null);
+  const tourSteps = lesson.coverage ? KIT_TOUR : KIT_TOUR.filter((x) => x.id !== 'coverage');
   const segs = lesson.segments || [];
   const dur = segs.length ? segs[segs.length - 1].t : 0;
   const recap = lesson.recap;
@@ -155,7 +156,7 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  const marked = segs.filter((s) => s.marked || (s.notice && !s.unclear));
+  const marked = segs.filter((s) => s.marked || (s.notice));
   const toggleMark = (id) => update({ segments: segs.map((s) => (s.id === id ? { ...s, marked: !s.marked } : s)) });
   const go = (sel) => document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -183,6 +184,8 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
           {targets.map((l) => <button key={l} className={lang === l ? 'on' : ''} onClick={() => setLang(l)}>{targetOf(l).label}</button>)}
         </div>
       )}
+
+      <CoverageCard coverage={lesson.coverage} />
 
       <div className="grid2" id="rv-recap">
         <section className="card">
@@ -239,12 +242,12 @@ export default function LessonReview({ lesson: lesson0, audio = {}, nav, justEnd
       <section className="transcript" id="rv-transcript">
         <h2>Transcript</h2>
         <div className="cols-head" style={{ '--n': targets.length }}><span /><span>Teacher said</span>{targets.map((l) => <span key={l}>{targetOf(l).label}</span>)}</div>
-        {segs.map((s) => <Row key={s.id} seg={{ ...s, status: s.unclear ? 'unclear' : Object.keys(s.notes || {}).length ? 'done' : 'nokey' }} targets={targets} audio={audio[s.id]} onMark={toggleMark} flash={flash === s.id} />)}
+        {segs.map((s) => <Row key={s.id} seg={{ ...s, status: Object.keys(s.notes || {}).length ? 'done' : 'nokey' }} targets={targets} audio={audio[s.id]} onMark={toggleMark} flash={flash === s.id} />)}
       </section>
 
-      {kit !== null && kit < KIT_TOUR.length && (
-        <Coach step={KIT_TOUR[kit]} index={kit} total={KIT_TOUR.length} label="Revision kit" skipLabel="Close" side="bar" onSkip={() => setKit(null)}
-          onNext={() => (kit === KIT_TOUR.length - 1 ? (setKit(null), nav('/setup')) : setKit(kit + 1))} />
+      {kit !== null && kit < tourSteps.length && (
+        <Coach step={tourSteps[kit]} index={kit} total={tourSteps.length} label="Revision kit" skipLabel="Close" side="bar" onSkip={() => setKit(null)}
+          onNext={() => (kit === tourSteps.length - 1 ? (setKit(null), nav('/')) : setKit(kit + 1))} />
       )}
     </div>
   );

@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=20" },
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test test/qa.test.js test/rag.test.js",
+    "test": "node --test test/qa.test.js test/rag.test.js test/diagram.test.js test/guard.test.js test/crew.test.js test/room.test.js test/voice.test.js test/syllabus.test.js",
     "chroma": "node src/rag/chroma-server.mjs --path ./chroma_data --port 8765"
   },
   "dependencies": {

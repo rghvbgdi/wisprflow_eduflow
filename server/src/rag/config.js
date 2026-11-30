@@ -25,7 +25,7 @@ function findPdf() {
 export const config = () => ({
   pdfPath: findPdf(),
   // The API starts its own Chroma on this port when nothing is listening (see chroma-local.js).
-  chromaUrl: process.env.CHROMA_URL || 'http://localhost:8765',
+  chromaUrl: process.env.CHROMA_URL || 'http://127.0.0.1:8765',
   chromaPath: process.env.CHROMA_PATH || path.resolve(here, '../../chroma_data'),
   collection: process.env.CHROMA_COLLECTION || 'ncert_class9_science',
   embeddingModel: process.env.EMBEDDING_MODEL || 'Xenova/all-MiniLM-L6-v2',

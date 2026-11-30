@@ -15,7 +15,7 @@ export function startChromaIfNeeded(log = console) {
   if (child || process.env.CHROMA_AUTOSTART === '0' || !isLocalUrl(c.chromaUrl)) return false;
   const port = new URL(c.chromaUrl).port || '8000';
   log.log(`[chroma] starting a local Chroma server on port ${port} (data: ${c.chromaPath})`);
-  child = spawn(process.execPath, [path.join(here, 'chroma-server.mjs'), '--path', c.chromaPath, '--port', port], { stdio: ['ignore', 'ignore', 'pipe'] });
+  child = spawn(process.execPath, [path.join(here, 'chroma-server.mjs'), '--path', c.chromaPath, '--host', '127.0.0.1', '--port', port], { stdio: ['ignore', 'ignore', 'pipe'] });
   let tail = '';
   child.stderr.on('data', (d) => { tail = (tail + d).slice(-600); });
   child.on('exit', (code) => {

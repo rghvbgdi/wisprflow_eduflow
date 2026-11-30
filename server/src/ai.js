@@ -5,7 +5,8 @@ import { hardTerms, lostNumbers, extractProtected, asciiDigits } from './terms.j
 import { GLOSSARY } from './seed.js';
 import { clip } from './util.js';
 
-export const LANG_NAMES = { en: 'English', hi: 'Hindi (Devanagari script)', mr: 'Marathi', bn: 'Bengali', ta: 'Tamil', te: 'Telugu', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', pa: 'Punjabi (Gurmukhi)' };
+// the script is part of the name on purpose: "Hindi" alone tends to come back romanised ("mujhe chahiye"), which is not Hindi
+export const LANG_NAMES = { en: 'English', hi: 'Hindi (Devanagari script)', mr: 'Marathi (Devanagari script)', bn: 'Bengali (Bengali script)', ta: 'Tamil (Tamil script)', te: 'Telugu (Telugu script)', gu: 'Gujarati (Gujarati script)', kn: 'Kannada (Kannada script)', ml: 'Malayalam (Malayalam script)', pa: 'Punjabi (Gurmukhi script)' };
 const SPEAKER = { hinglish: 'a mix of Hindi and English (code-switching inside sentences)', en: 'English (Indian accent)', hi: 'Hindi' };
 const okLangs = (to) => [...new Set((Array.isArray(to) ? to : [to]).filter((l) => LANG_NAMES[l]))].slice(0, 3);
 
@@ -16,7 +17,6 @@ For EACH item return:
   Example: "अगर मास पांच केजी है" -> "अगर mass 5 kg है"
 - "tr": an object with a translation for every code in ${JSON.stringify(langs)} (${langs.map((l) => `${l} = ${LANG_NAMES[l]}`).join('; ')}). Each must be FULLY in that language, natural and simple for a student: translate every English part too, never copy an English clause unchanged. For a technical term, write the word in that language and keep the English term in brackets, e.g. Hindi "बल (force) = द्रव्यमान (mass) × त्वरण (acceleration)". Copy formulas, numbers and units exactly as written in "clean" (e.g. "5 kg", "F = m × a"); do not spell them out in words.
 - "terms": up to 4 key technical terms, formulas, numbers-with-units or names, copied exactly from "clean".
-- "unclear": true only if the speech is garbled or meaningless; then "tr" must be {} and "formula" null.
 - "formula": null, unless the sentence states, rearranges or applies a formula or equation (spoken in words or symbols). Then an object:
   {"expr": the formula in symbols, e.g. "F = m × a", "a = F / m" or "F = 5 × 2 = 10 N",
    "name": short English name of the law/formula; use the SAME name every time the same formula is used (e.g. "Newton's second law", "Ohm's law"),
@@ -24,7 +24,7 @@ For EACH item return:
    "vars": for definition/rearranged only: [{"sym": symbol, "meaning": short meaning in ${LANG_NAMES[langs[0]]}, "unit": SI unit or ""}], else [],
    "result": for examples, the final value with unit (e.g. "10 N"), else null}
 - "notice": null, unless the teacher gives homework, announces a test/exam, a deadline, or says something is important for the exam (e.g. "ये exam के लिए important है", "this will come in the exam", "remember this"). Then {"type": "homework" | "test" | "deadline" | "important", "text": one short line in ${LANG_NAMES[langs[0]]} saying exactly what to do or remember (keep page numbers, question numbers and dates exact)}.
-Use "context" (earlier sentences) to resolve meaning and to recognise which formula is being applied. Return JSON exactly in this shape: {"items":[{"id":string,"clean":string,"tr":{${langs.map((l) => `"${l}":string`).join(',')}},"terms":[string],"unclear":boolean,"formula":object|null,"notice":object|null}]}`;
+Use "context" (earlier sentences) to resolve meaning and to recognise which formula is being applied. Return JSON exactly in this shape: {"items":[{"id":string,"clean":string,"tr":{${langs.map((l) => `"${l}":string`).join(',')}},"terms":[string],"formula":object|null,"notice":object|null}]}`;
 
 export async function translateBatch({ items, from = 'hinglish', to = ['hi'], context = [], subject = '' }) {
   const langs = okLangs(to);
@@ -36,10 +36,9 @@ export async function translateBatch({ items, from = 'hinglish', to = ['hi'], co
     items: input.map((i) => {
       const x = byId.get(i.id) || {};
       const clean = String(x.clean || i.text).trim();
-      const unclear = !!x.unclear;
       const tr = {};
       const raw = x.tr && typeof x.tr === 'object' ? x.tr : {};
-      if (!unclear) {
+      {
         for (const l of langs) {
           // accept the code, or the language's name as key (models occasionally use names)
           const name = LANG_NAMES[l].split(' ')[0].toLowerCase();
@@ -55,7 +54,7 @@ export async function translateBatch({ items, from = 'hinglish', to = ['hi'], co
         .slice(0, 5);
       // A translation must never change a formula or a number: flag it if it did.
       const verify = [...new Set(Object.values(tr).flatMap((v) => lostNumbers(clean, v)))];
-      return { id: i.id, clean, tr, terms, unclear, verify, formula: unclear ? null : cleanFormula(x.formula, clean), notice: unclear ? null : cleanNotice(x.notice, clean), missing: langs.filter((l) => !unclear && !tr[l]) };
+      return { id: i.id, clean, tr, terms, verify, formula: cleanFormula(x.formula, clean), notice: cleanNotice(x.notice, clean), missing: langs.filter((l) => !tr[l]) };
     }),
   };
 }
@@ -99,7 +98,7 @@ export async function tutor({ question, lang = 'en', context = [] }) {
 
 /** Practice questions for exam revision, only from the class transcript. Retries once if nothing usable comes back. */
 export async function quiz({ segments, lang = 'en' }, attempt = 1) {
-  const good = segments.filter((s) => !s.unclear && s.text).slice(-80);
+  const good = segments.filter((s) => s.text).slice(-80);
   const lines = good.map((s) => ({ id: s.id, text: clip(s.text, 220) }));
   const out = await chatJSON(`Create up to 4 multiple-choice practice questions for exam revision, ONLY from this class transcript (never from outside knowledge). If the class is short, make fewer questions (one per real idea, at least 1); never invent content to fill questions. Prefer questions on formulas, worked examples (with numbers), units and key ideas the teacher explained. Write in ${LANG_NAMES[lang] || 'English'}; keep formulas, numbers and units in symbols. Each question: "q", "options" (exactly 4 short options, one correct), "answer" (index 0-3), "explain" (one sentence), "segId" (id of the transcript line that teaches it). Return JSON {"questions":[...]}`, { transcript: lines }, { temperature: 0.3 });
   const ids = new Set(good.map((s) => s.id));
@@ -136,7 +135,7 @@ export async function simplify({ text, lang = 'en' }) {
 /** End-of-class recap. AI when available, otherwise built from the lesson's own lines. */
 export async function recap({ segments, to = ['en'] }) {
   const langs = okLangs(to);
-  const good = segments.filter((s) => !s.unclear && s.text);
+  const good = segments.filter((s) => s.text);
   const allTerms = [...new Set(segments.flatMap((s) => s.terms || []))];
   const extractive = () => ({
     title: clip(good[0]?.text || 'Class recap', 60),

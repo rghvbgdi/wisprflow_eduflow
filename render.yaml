@@ -1,0 +1,16 @@
+# Optional one-click host on Render (https://render.com): New + > Blueprint > pick this repo.
+services:
+  - type: web
+    name: eduflow
+    runtime: docker
+    plan: starter          # the app needs about 1 GB RAM (local embeddings + vector DB); the free 512 MB plan is too small
+    healthCheckPath: /healthz
+    disk:
+      name: chroma-data
+      mountPath: /app/chroma_data
+      sizeGB: 1
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false        # you enter it in the Render dashboard; it is never stored in the repo
+      - key: TAVILY_API_KEY
+        sync: false

@@ -12,194 +12,127 @@ def table(head, rows):
     r = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
     return f"<table><thead><tr>{h}</tr></thead><tbody>{r}</tbody></table>"
 
+
 # 1 ---------------------------------------------------------------
 slide("EduFlow · Inclusive education", "One teacher.<br><em>Every language.</em>",
- """<p class="lead">A voice-first multilingual classroom companion for learners in India. The teacher speaks naturally, in English, Hindi, or both in one sentence. Each learner follows live in the language they understand best, asks what they missed out loud, and revises later by voice.</p>
- <p class="meta">Team fable 443 · Wispr Flow × Scaler, Build for Bharat · Round 2 · Theme: Inclusive education<br>Code: github.com/rghvbgdi/wisprflow_eduflow</p>""", "title")
+ """<p class="lead">A voice-first, multilingual classroom companion for learners in India. The teacher speaks Hindi, English or both in one sentence. Each learner follows live in their own language, and a <b>crew of specialist AI agents</b> works over the NCERT textbook through a <b>RAG pipeline</b>, but only when the learner asks.</p>
+ <p class="meta">Wispr Flow × Scaler, Build for Bharat · Round 2 · Theme: Inclusive education<br>Code: github.com/rghvbgdi/wisprflow_eduflow · Run: docker compose up --build → http://localhost:8080</p>""", "title")
 
 # 2 ---------------------------------------------------------------
 slide("The problem", "Learners can read the slide but miss what the teacher said",
- """<p class="lead">In many Indian classrooms the written material is in English while the teacher explains in English, an Indian language, or a mix of both inside a single sentence. The explanation, the worked example and the clarification are spoken once and gone.</p>"""
+ """<p class="lead">The textbook is in English; the teacher explains in English, Hindi, or a mix inside one sentence. The explanation, the worked example and the homework are spoken once and gone.</p>"""
  + cols("<h4>Who misses it</h4>" + ul([
-   "School students in classes where the textbook is in English but home language is not.",
-   "College students who moved between states and are learning in a language that is not their strongest.",
-   "Vocational and ITI trainees, and adult or continuing-education learners, taught by a trainer who explains in a different language from the manual.",
-   "Indian students studying overseas, following lectures in a second language at speed."]),
-   "<h4>Why it matters</h4>" + ul([
-   "A learner who understands the written page can still miss the one spoken step that makes the topic clear.",
-   "Typing into a translator during class means missing what the teacher says next.",
-   "Classes are mixed: learners in the same room prefer different languages, and a teacher cannot run a separate class for each."])))
+   "School students whose home language differs from the language of the book.",
+   "College students who moved between states; vocational (ITI) trainees; adult and continuing-education learners.",
+   "Indian students studying overseas, following lectures in a second language."]),
+   "<h4>Why current tools fall short</h4>" + ul([
+   "Typing into a translator means missing the next sentence.",
+   "Live captions work only for online calls, one language at a time, with no link to the textbook or to revision.",
+   "A plain transcript does not follow Hindi-English code-switching, cannot say where in the book a sentence is from, and cannot answer “what did I miss?”."])))
 
 # 3 ---------------------------------------------------------------
-slide("Why current options fall short", "A transcript is not a multilingual learning moment",
- table(["Option learners use today", "What is missing"], [
-  ["Typing into a translator during class", "Splits attention; you miss the next sentence."],
-  ["Live captions in video-call tools", "Only for online classes, usually one language at a time, and no link to questions or revision. Most learners attend in a physical classroom."],
-  ["A plain speech-to-text transcript", "Does not follow English-Hindi code-switching well, keeps no lesson context, cannot answer 'what did I miss?', and is not organised for revision."],
-  ["Asking a classmate", "Depends on someone nearby, and the answer cannot be checked against what was actually said."]])
- + '<p class="callout">EduFlow is built around the moment of understanding: follow the shared lesson live, ask about what you missed, and return to the exact passage later, each in your own language.</p>')
+slide("The solution", "Follow. Ask the crew. Revise. In your language.",
+ cols("<h4>What the learner does</h4>" + ul([
+   "Joins a class, chooses the language to read in; everything on screen (not the teacher's words) follows that language.",
+   "Sees each sentence live: transcribed, cleaned, translated, with formulas, numbers and terms kept exact.",
+   "Taps <b>Call crew</b> under any message and chooses an agent: Book, Class, Visual or Language.",
+   "Saves a confusing message as a <b>doubt</b> with a note in any language and the book page.",
+   "Ends the class and gets a recap, formula sheet, homework with page numbers, a quiz and a syllabus coverage map."]),
+  "<h4>What the teacher gets</h4>" + ul([
+   "Uploads the textbook and picks today's chapter and topics on a <b>syllabus map</b>; students' agents search those topics first.",
+   "A live <b>Teacher view</b>: which sentences confused the class, how many students, in which languages, which book pages they opened.",
+   "A grounded suggestion for how to re-explain, in the teacher's own language.",
+   "A <b>syllabus coverage map</b>: what was covered, what was only touched, what to catch up on."])))
 
 # 4 ---------------------------------------------------------------
-slide("The solution", "Follow. Ask. Revise.",
- cols("<h4>The product promise</h4><p>The teacher speaks naturally. Each learner can follow and revisit the lesson in the language that works best for them, without separate classes for each language group.</p>"
-      "<h4>Core flow (working end to end)</h4>" + ul([
-   "Choose Offline class or Online class, then say or tap two things: the language the class is spoken in, and the language you want it in.",
-   "Start listening explicitly, with a clear listening state and a pause or stop control.",
-   "Words appear while the teacher is still speaking; about a second later each sentence appears cleaned up and translated, with formulas, numbers and key terms kept exact.",
-   "Hold the class and ask a doubt by voice or text, e.g. 'What did I miss in the last two minutes?'",
-   "Get a short spoken and written answer, linked to the moment in class.",
-   "Resume the class. At the end: recap, formula sheet, practice quiz and downloadable notes, saved for revision."]),
-  "<h4>Honest by design</h4>" + ul([
-   "If the lesson does not contain the answer, it says so and offers the closest passage. It does not invent lecture details.",
-   "If the audio is unclear, the passage is marked and not translated. It never silently guesses.",
-   
-   "Voice is the main way in. Text is a fallback, not the product."])))
+slide("Multi-agent orchestration", "Specialist agents, each removing one barrier",
+ table(["Agent", "Role", "Barrier it removes", "How it works"], [
+  ["Conductor", "Plans which agents a question needs, runs Class and Book in parallel, streams progress live", "Wasted work, opaque AI", "Deterministic router (no extra model call); NDJSON event stream; guard runs first"],
+  ["Class Agent", "Remembers what the teacher said, with timestamps", "“I missed the explanation”", "Answers only from the transcript; citations validated against real sentences"],
+  ["Book Agent", "Finds it in the textbook: chapter, section, page, passage, figures; resolves “Chapter 3 exercise, question 10” to its page", "No trusted material", "RAG over Chroma with metadata filters and keyword re-rank"],
+  ["Visual Agent", "Draws force, flow, concept and graph diagrams from what was said", "Hard to picture it", "Structured output validated so every number was actually spoken"],
+  ["Language Agent", "Explains the answer in the learner's language and script", "Second-language learning", "Validates that numbers and page references survive translation; rejects romanised text"]])
+ + '<p class="callout">Students can also aim one agent at one message (Call crew), or run several agents on the same message, so a single teacher sentence can be translated, found in the book, drawn and explained simply.</p>', "dense")
 
 # 5 ---------------------------------------------------------------
-slide("Offline and online classes", "Built for how India actually learns: mostly in the room",
- table(["", "In a classroom (offline)", "Online class"], [
-  ["Audio source", "The phone or laptop microphone, using the browser's live speech recognition for instant words.", "The audio of the browser tab the class plays in (Meet, Zoom web, YouTube), transcribed by Whisper every few seconds."],
-  ["Why it matters", "Most learners attend in person, where there is no meeting to translate. A phone near the teacher is all that is needed.", "Translators exist for calls, but not tied to a lesson record, grounded questions and revision."],
-  ["Many learners, many languages", "Up to three languages are shown side by side, so one class can serve classmates who prefer Hindi, English or (beta) other Indian languages.", "Same."],
-  ["Noise and accents", "Low-confidence sentences are flagged as unclear and not translated; listening continues. The AI writes misheard English terms back in English (e.g. फोर्स to force).", "Same, plus a filter that drops text Whisper invents on silence."]])
- + '<p class="callout">Each sentence is translated once for all chosen languages, so cost grows with lesson content, not with the number of languages or learners reading it.</p>')
+slide("RAG over the textbook", "Grounded answers with page numbers, safe by design",
+ cols("<h4>Pipeline</h4>" + ul([
+   "NCERT Class IX Science PDF → LangChain PDFLoader → chapter map from the book's contents → RecursiveCharacterTextSplitter → local embeddings (all-MiniLM-L6-v2, no API key) → <b>Chroma</b> vector database.",
+   "742 chunks, each with document id, page, printed page, chapter, <b>section</b>, chunk id, parent id and chunk type.",
+   "Retrieval: cosine similarity with optional <b>metadata filters</b> (document, page range, chapter, section), then keyword re-ranking.",
+   "The model answers only from retrieved passages; if the book does not cover it, the answer is “not in your book”, never a guess.",
+   "“See page” opens the real PDF page with its diagrams, with the matched passage highlighted."]),
+  "<h4>Guardrails</h4>" + ul([
+   "<b>Prompt-injection defence:</b> weighted signals plus a one-shot AI judge only for borderline input; retrieved text is sanitised and wrapped as untrusted data.",
+   "<b>Input and output guardrails:</b> empty, over-long and manipulative input is rejected; answers are checked against the retrieved passages (numbers, key-word coverage, no secret leakage) without an extra AI call.",
+   "<b>Semantic cache:</b> similar questions reuse a validated answer, keyed by document version, filters and language.",
+   "<b>Web search over MCP:</b> Tavily's MCP server, only after the student says yes."])))
 
 # 6 ---------------------------------------------------------------
-slide("What makes it different", "Features designed for real classrooms",
- cols(ul([
-   "<b>Live as it is spoken.</b> Words appear while the teacher talks, Hindi and English words coloured differently, then each sentence is translated about a second later.",
-   "<b>Formula board.</b> Every formula the teacher states, even in words, is pinned with what each symbol means and its unit, plus every place it was used: introduced, rearranged and worked examples, each linked to the moment.",
-   "<b>Hold the class, ask a doubt.</b> Press-and-hold voice or typing. Answers come from the class with timestamps; doubts not taught get a clearly labelled general explanation, step by step for calculations.",
-   "<b>Noise-safe.</b> Unclear passages are marked and not translated; a hearing meter (good, fair, poor) tells the learner when to move closer. Numbers are checked after translation."]),
-  ul([
-   "<b>One-tap 'I'm lost'.</b> Re-explains any sentence in simpler words, in the learner's language, using only what the teacher said.",
-   "<b>Side-by-side languages.</b> Up to three languages at once, so classmates with different home languages follow the same class.",
-   "<b>Homework catcher.</b> Homework, tests and deadlines said once, out loud, are caught automatically, and lines the teacher calls important for the exam are starred.",
-   "<b>Revision kit.</b> Recap, formula sheet, a practice quiz made only from the class, voice search and downloadable notes. A 2-minute guided class lets a first-time user play the teacher and see every feature work on their own voice."])))
+slide("What is working today", "Real, tested, and honest about limits",
+ table(["Part", "Status"], [
+  ["Live class", "Real. Browser speech recognition for instant words (Chrome/Edge), each sentence cleaned and translated by an open-weight model; Hindi and English tested end to end; other Indian languages work through AI translation and are marked beta."],
+  ["Crew and per-message agents", "Real. Class, Book, Visual and Language agents with a Conductor, live progress, and voice commands (“Book Agent, run on message 3”)."],
+  ["RAG and guardrails", "Real. 742 indexed passages with section metadata, prompt-injection and output checks, semantic cache; 47 automated tests."],
+  ["Teacher view and syllabus map", "Real. Class code, anonymous doubts clustered by sentence, live updates (server-sent events), re-explain suggestions, coverage map. Data is kept in server memory only."],
+  ["Interface in your language", "Real. UI strings are translated on demand and cached; the teacher's own words are never altered."],
+  ["Limits we state plainly", "Accuracy on strong regional accents and noisy rooms is not yet measured. One textbook is bundled; book upload is not built. Teacher-view data is not persisted. Recognition and translation are not perfect, and the product says so."]]), "dense")
 
 # 7 ---------------------------------------------------------------
-slide("What is working today", "What is real, what is simulated",
- table(["Part", "Status"], [
-  ["Guided class", "Real. A first-time user plays the teacher on their own voice (or types each line) and sees translation, key terms, the formula board and homework catching work, then asks a doubt as the student."],
-  ["Ask book (textbook Q&A)", "Real. The bundled Class IX science textbook is indexed in Chroma (LangChain, local embeddings). Answers come only from retrieved passages, in the student\'s language, with chapter and page links. Out-of-book questions ask permission before a Tavily web search."],
-  ["Live classroom microphone", "Real. The browser's live speech recognition shows words instantly; each sentence is cleaned and translated by gpt-oss-120b. If a browser's recognition silently fails (e.g. Brave), a watchdog switches to Whisper automatically."],
-  ["Online class tab audio", "Real. Five-second audio windows go to Whisper large-v3; sentences cut by a window are joined back together. Requires the API key."],
-  ["Voice questions", "Real, using browser speech recognition (Hindi and English India locales). Text input is always available."],
-  ["Doubts and answers", "Real. Press-and-hold voice (with Whisper as a backup if the browser hears nothing) or typing. With a key, answers come from the transcript with validated citations, or a labelled general explanation; without a key, a built-in engine answers from the transcript."],
-  ["Formula board, quiz, notes", "Real. Formulas are extracted from each sentence by the AI (a pattern check covers written formulas without it). Practice questions are generated only from the class, and questions using numbers the teacher never said are dropped."],
-  ["Hindi and English", "Tested end to end. Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam and Punjabi work through AI translation and are clearly marked 'beta' (not yet evaluated)."],
-  ["Accuracy", "Recognition and translation are not perfect and the product does not claim they are. Accuracy on regional accents and classroom noise is to be measured in the pilot."]]), "dense")
+slide("Users and reach", "A focused pilot, a broad potential audience",
+ cols("<h4>Pilot audience (specific)</h4>" + ul([
+   "Multilingual classes where the teacher mixes English and Hindi and learners' home languages differ.",
+   "Three settings: a coaching or tuition centre, a polytechnic or ITI batch, and a multilingual college class.",
+   "Teachers and trainers who already explain in a mix of languages.",
+   "First pilot target: about 3 institutions, 6 to 9 classes, roughly 150 to 500 learners."]),
+  "<h4>Broader potential audience</h4>" + ul([
+   "School students, college and university students, vocational trainees, adult learners, and Indian students overseas.",
+   "Teachers and trainers who want to teach in the language that comes naturally.",
+   "Sizing will be quoted from published sources (UDISE+, AISHE, Ministry of External Affairs, skill-development data), not from memory. We do not claim a precise market size."]))
+ + '<p class="callout">Each added language raises the value of one shared class, because one lesson serves every language group at once.</p>')
 
 # 8 ---------------------------------------------------------------
-slide("Users and reach", "A focused pilot audience, a broad potential audience",
- cols("<h4>Initial pilot audience (specific)</h4>" + ul([
-   "Learners in a small number of multilingual classes where the teacher mixes English and Hindi and learners' home languages differ.",
-   "Three starting settings: a coaching or tuition centre, a polytechnic or ITI vocational batch, and a college class with students from different states.",
-   "Teachers and trainers who already explain in a mix of languages and want learners to keep up without slowing down.",
-   "Target for the first pilot: about 3 institutions, 6 to 9 classes, roughly 150 to 500 learners."]),
-  "<h4>Broader potential audience</h4>" + ul([
-   "School students, in classrooms where teaching language and home language differ.",
-   "College and university students, including those who moved between states.",
-   "Vocational trainees and adult or continuing-education learners.",
-   "Indian students studying overseas.",
-   "Teachers and trainers who explain naturally in the language that comes easily to them.",
-   "Any class where one teacher serves learners with different language strengths."]))
- + '<p class="callout">We do not claim a precise market size. Scale is described by named public sources and a bottom-up pilot plan (next slide).</p>')
+slide("Dependencies", "What it depends on, and what happens without it",
+ table(["Dependency", "Used for", "If a key is missing, the service is down, or it becomes costly"], [
+  ["Browser speech recognition (Chrome, Edge)", "Instant words from the classroom microphone", "If silent, the app switches to Whisper (with a key) or says another browser is needed. The guided demo also accepts typed lines."],
+  ["Groq API: Whisper large-v3, gpt-oss-120b, qwen3.8-27b, gpt-oss-20b (open weights)", "Translation, grounded answers, agents, recap, quiz, interface translation, fallback transcription", "Automatic retry on the next model when rate-limited. With no key the app still starts and shows “AI key not set”; passage search from the textbook still works. Open weights mean the same models can be self-hosted."],
+  ["Chroma + local embeddings (LangChain)", "RAG over the textbook", "Runs locally, no key and no per-query cost. If Chroma cannot start, only the book features say so."],
+  ["Tavily web search (via MCP)", "Only when nothing in class or book covers a question and the student agrees", "Without a key, “Yes” opens a normal web search in a new tab."],
+  ["Browser storage", "Saving lessons and the live class", "Lessons stay on the learner's device; the server stores no audio or lessons."],
+  ["Hosting (optional)", "The live link", "Not required: docker compose starts the same single service with one command."]]), "dense")
 
 # 9 ---------------------------------------------------------------
-slide("Sizing the opportunity", "How we will size it, without inventing numbers",
- cols("<h4>Top-down: credible public sources</h4>" + ul([
-   "School enrolment: the Government of India's UDISE+ data.",
-   "Higher education enrolment: the All India Survey on Higher Education (AISHE).",
-   "Indian students abroad: the Ministry of External Affairs' published figures.",
-   "Vocational and adult learners: National Skill Development and state ITI data.",
-   "These sources report hundreds of millions of learners across the categories. Exact figures will be quoted from the latest published release, not from memory, before any claim is made."]),
-  "<h4>Bottom-up: our pilot and the first expansion</h4>" + ul([
-   "Pilot: 3 institutions x 2 to 3 classes x 25 to 60 learners.",
-   "Serviceable first step: classes where the teacher already mixes English and Hindi, and at least two home languages are present.",
-   "Each added language raises the value of one shared class, because one lesson serves every language group at once.",
-   "Success is measured by usage and learning outcomes in the pilot (slide 14), not by a headline market number."])))
+slide("Cost, availability and privacy", "Designed so no single service can break the product",
+ cols("<h4>Cost drivers and mitigations</h4>" + ul([
+   "Microphone classes use the browser's free speech recognition; Whisper is only for tab audio or fallback.",
+   "Each sentence is translated once for all chosen languages; cost grows with lesson hours, not with learners.",
+   "Semantic cache and the optional, student-triggered agents avoid repeated model calls; embeddings are local and free.",
+   "Fallback chain of open-weight models; the provider is isolated, so self-hosting (faster-whisper, IndicTrans2) is a small change."]),
+  "<h4>Trust and privacy</h4>" + ul([
+   "No accounts. Audio clips stay in the browser's memory and are never stored on the server.",
+   "The Teacher view is opt-in: nothing leaves the student's browser until they press Send; doubts are anonymous and kept in memory only.",
+   "Learners are often minors: a real deployment needs an institution-level consent notice.",
+   "No secret keys in the code; .env.example holds placeholders and the app starts without a .env."])))
 
 # 10 --------------------------------------------------------------
-slide("Dependencies", "What the prototype actually depends on, and what happens without it",
- table(["Dependency", "Used for", "If a key is missing, the service is down, or it becomes costly"], [
-  ["Browser live speech recognition (Chrome, Edge)", "Instant words from the classroom microphone", "If missing or silent, the app switches to Whisper (with a key) or says clearly that another browser is needed.  The guided class can be finished by typing each line."],
-  ["Groq API: Whisper large-v3 (open weights)", "Tab audio of online classes; fallback transcription", "Online mode shows 'AI key not set' and suggests the microphone. Invented text on silence is filtered."],
-  ["Groq API: gpt-oss-120b, then qwen3.8-27b, then gpt-oss-20b (open weights)", "Clean-up and translation of each sentence, grounded answers, recap, term meanings, 'I'm lost'", "Automatic retry on the next model if rate-limited. Without AI, live text still shows and built-in search answers; the screen says so."],
-  ["Browser speech recognition and text-to-speech", "Asking by voice; the Listen button on answers", "Typing is always available; answers are text first."],
-  ["Chroma + local embeddings (LangChain)", "Ask book: the Class IX science textbook, indexed once", "Embeddings run locally, no key. If Chroma cannot start, only that panel says so."],
-  ["Tavily web search (via MCP)", "Only if a question is not in the textbook and the student agrees", "Without a key, a normal web-search link is offered."],
-  ["Browser local storage", "Saving lessons for revision", "Lessons stay on the learner's device; nothing is stored on the server."],
-  ["Railway (optional)", "Hosting the live link", "Not needed to run. Docker Compose starts the same single service locally with one command."]]), "dense")
-
-# 11 --------------------------------------------------------------
-slide("Cost and availability risk", "Designed so no single service can break the product",
- cols("<h4>What drives cost</h4>" + ul([
-   "Speech-to-text: free in the browser for microphone classes; one Whisper call per 5-second window only for tab audio or fallback.",
-   "Translation: sentences are batched; one call covers every chosen language for those sentences.",
-   "Questions: one model call per open question; repeated questions are cached; time-window questions use no model.",
-   "So cost grows with lesson hours, not with the number of languages shown."]),
-  "<h4>If it becomes costly or unavailable</h4>" + ul([
-   "Models are open weights, so the same models can be self-hosted. The provider is isolated in one file, so swapping it is a small change.",
-   "Self-host path: faster-whisper or AI4Bharat IndicConformer for speech, IndicTrans2 for Indian-language translation.",
-   "The free tier has tokens-per-minute limits (we hit one in testing). That is why the app has model fallback, caching and a rule-based fallback.",
-   "Pricing will be confirmed from each provider's current page before any commitment. We are not stating prices here."])))
-
-# 12 --------------------------------------------------------------
-slide("Trust, privacy and safety", "Learners are often minors, so we keep the data footprint small",
- ul([
-   "No accounts and no sign-up in the prototype.",
-   "Audio clips for replay stay in the browser's memory and disappear when the page closes. The server never stores audio or lessons.",
-   "Lessons are saved only in the learner's own browser. Text is sent to the AI provider for translation; a real deployment needs an institution-level consent policy and a clear notice to learners and parents.",
-   "Microphone classes use the browser's speech service; this is stated in the product and the README.",
-   "The product never claims perfect recognition. It marks uncertainty instead of presenting a guess as a fact.",
-   "No secret keys live in the code. The repository includes an .env.example with placeholders, and the app starts without any keys."]))
-
-# 13 --------------------------------------------------------------
 slide("Launch plan", "A realistic first pilot, then expand",
  table(["Phase", "What we do", "How we reach people"], [
-  ["Weeks 1-2: prepare", "Fix the top issues from our own testing. Record accuracy on real classroom audio with Hindi-accented and regional-accented English speech. Add the pilot course glossary for subject terms.", "Test with volunteer teachers and learners from our own network."],
-  ["Weeks 3-6: pilot", "Run in 6 to 9 classes across a coaching centre, a polytechnic or ITI batch and a multilingual college class. Learners use their own phones, or one phone near the teacher shown on a classroom screen.", "Approach teachers and institution heads directly. Offer a free pilot and a short setup guide. Start with teachers who already mix languages in class."],
-  ["Weeks 7-10: learn", "Measure usage and outcomes (slide 14). Interview teachers and learners. Decide which languages to add first.", "Pilot learners and teachers become the first advocates; short case notes from real classes."],
-  ["After the pilot: grow", "Add the next Indian languages, starting with the ones the pilot classes need. Offer to institutions and training providers; keep it free for individual learners.", "Teacher-to-teacher referral, institution partnerships, and learner communities for students who moved between states or study abroad."]]))
+  ["Weeks 1-2: prepare", "Fix issues from our own testing; measure recognition and retrieval accuracy on real classroom audio and real NCERT questions; add a course glossary.", "Test with volunteer students and teachers from our own networks."],
+  ["Weeks 3-6: pilot", "Run in 6 to 9 classes across a coaching centre, a polytechnic or ITI batch and a multilingual college class. One phone near the teacher, or learners' own phones.", "Direct outreach to small institutions and individual teachers who already teach in a mix of languages."],
+  ["Weeks 7-10: learn", "Measure usage and outcomes: share of agent answers with the right page, doubts resolved, return visits, teacher feedback. Decide which languages and textbooks to add first.", "Pilot teachers become advocates; short case notes from real classes."],
+  ["After the pilot: grow", "Add more textbooks (upload) and Indian languages; offer to institutions and training providers; keep it free for individual learners.", "Teacher-to-teacher referral, institution partnerships, skill-training programmes."]]), "dense")
 
-# 14 --------------------------------------------------------------
-slide("Measuring success", "What we will measure in the pilot",
- cols("<h4>Product quality</h4>" + ul([
-   "Word accuracy on real classroom audio, split by accent, noise level and language mix.",
-   "Share of passages flagged unclear, and how often learners agree they were unclear.",
-   "Share of questions answered with a correct, source-linked answer versus honestly 'not found'.",
-   "Number of numbers or formulas flagged by the term check."]),
-  "<h4>Learner value</h4>" + ul([
-   "Learners who say they followed more of the class than before.",
-   "Use of 'what did I miss?' and revision search.",
-   "Return visits to past lessons.",
-   "Teachers' feedback on whether it let them teach naturally."]),
-  "<h4>Risks we will watch</h4>" + ul([
-   "Accuracy on strong regional accents and noisy rooms, which we have not yet measured.",
-   "Translation errors in technical content, mitigated by protected terms and the check, but not removed.",
-   "Teacher and school comfort with audio capture."])))
-
-# 15 --------------------------------------------------------------
-slide("Why this, why now", "Open models make it practical; honesty makes it trusted",
- ul([
-   "Open-weight speech and language models are now strong enough to follow mixed-language speech and answer from a transcript, at a cost that scales with lessons, not learners.",
-   "Voice is the natural interface for learners who are more comfortable speaking than typing.",
-   "Most Indian learners attend in person, and the product works there: one phone, many languages.",
-   "Trust is the differentiator: grounded answers, visible uncertainty and protected formulas, so a learner can rely on it for study."])
- + '<p class="callout">Next: measure accuracy on real classrooms, add more Indian languages, and add a shared classroom screen so one phone near the teacher can serve the whole room.</p>')
-
-# 16 --------------------------------------------------------------
+# 11 --------------------------------------------------------------
 slide("Summary", "EduFlow in one slide",
  cols(ul([
-   "<b>Problem:</b> learners can read the slide but miss the spoken explanation, especially in mixed English-Hindi classes.",
-   "<b>Solution:</b> follow a shared lesson in your own language, ask what you missed by voice, get source-linked answers, and revise later.",
-   "<b>Offline and online:</b> classroom microphone with instant words, or the online-class tab audio."]),
+   "<b>Problem:</b> learners can read the slide but miss the spoken explanation, especially in mixed Hindi-English classes.",
+   "<b>Solution:</b> live translation in the learner's language, plus a crew of specialist agents (Class, Book, Visual, Language) over the textbook via RAG, called only when asked.",
+   "<b>For teachers:</b> syllabus planning and coverage, and a live view of what confused the class."]),
   ul([
-   "<b>Honest:</b> unclear audio is marked, answers are grounded, and simulated parts are labelled.",
-   "<b>Dependencies:</b> open-weight models via Groq, with fallbacks at every layer. Runs with no keys.",
-   "<b>Launch:</b> a pilot across 3 institution types, measured on accuracy and learner value, then expand languages."]))
- + '<p class="meta">Code: github.com/rghvbgdi/wisprflow_eduflow · Run: docker compose up --build · Open http://localhost:8080</p>', "title")
+   "<b>Safe:</b> prompt-injection defence, grounded answers, semantic cache, consent before any web search.",
+   "<b>Resilient:</b> open-weight models with fallbacks; runs with no keys; self-hostable.",
+   "<b>Launch:</b> a pilot across three institution types, measured on accuracy and learner value, then more books and languages."]))
+ + '<p class="meta">Code: github.com/rghvbgdi/wisprflow_eduflow · docker compose up --build → http://localhost:8080</p>', "title")
 
 CSS = """
 @page { size: 1280px 720px; margin: 0 }

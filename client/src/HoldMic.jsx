@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { t } from './i18n.jsx';
+import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { url } from './api.js';
 import { getSR, pickMime } from './engine.js';
@@ -10,12 +11,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Records the audio at the same time, so if the browser's recognition hears nothing the clip is sent
  * to Whisper instead. Nothing is lost because the speaker paused.
  */
-export default function HoldMic({ rec = 'en-IN', whisperLang, beforeStart, onText, onError, label = 'Hold to speak your doubt', big }) {
+export default function HoldMic({ rec = 'en-IN', whisperLang, beforeStart, onText, onError, label = 'Hold to speak your doubt', big, icon, onState }) {
   const [state, setState] = useState('idle'); // idle | listening | transcribing
   const [live, setLive] = useState('');
   const [toggle, setToggle] = useState(false);
   const st = useRef(null);
   const busy = useRef(false);
+  useEffect(() => { onState?.(state, live); }, [state, live]);
 
   async function begin() {
     if (busy.current) return;
@@ -97,6 +99,21 @@ export default function HoldMic({ rec = 'en-IN', whisperLang, beforeStart, onTex
     finish();
   };
 
+  if (icon)
+    return (
+      <button
+        type="button"
+        className={'hm-icon ' + state}
+        onPointerDown={down}
+        onPointerUp={up}
+        onPointerLeave={() => state === 'listening' && !st.current?.toggle && finish()}
+        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); state === 'idle' ? (begin(), (st.current.toggle = true), setToggle(true)) : finish(); } }}
+        aria-label={label}
+        title={label}
+      >
+        {state === 'listening' ? <span className="bars"><i /><i /><i /><i /><i /></span> : state === 'transcribing' ? <span className="dots"><i /><i /><i /></span> : <Icon name="mic" size={18} />}
+      </button>
+    );
   return (
     <div className={'holdmic' + (big ? ' big' : '')}>
       <button
