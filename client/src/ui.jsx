@@ -31,7 +31,7 @@ export function Said({ text = '', terms = [] }) {
 }
 
 /* One sentence of the class: time | what was said | one column per chosen language. */
-export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash, onAgent, bookReady, onDraw, aiReady, onOpenBook, armed, onPick, onFlag, onJump, index }) {
+export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash, onAgent, bookReady, onDraw, aiReady, onOpenBook, armed, onPick, onFlag, onJump, index, onDelete }) {
   const cell = (l) => {
     if (seg.status === 'pending') return <p className="shimmer">{t("Translating…")}</p>;
     if (seg.status === 'nokey') return <p className="muted small">{t("Translation needs the AI key (not set on this server).")}</p>;
@@ -54,6 +54,7 @@ export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash, onAge
         {onMark && <button className={'mini' + (seg.marked ? ' on' : '')} onClick={() => onMark(seg.id)} title={t("Mark as important for revision")}>{seg.marked ? '★ Marked' : '☆ Mark'}</button>}
         {audio && <button className="mini" onClick={() => new Audio(audio).play().catch(() => {})} title={t("Replay what was heard")}><Icon name="rewind" size={13} /> {t("Replay audio")}</button>}
         {seg.notes?.[mine] && <button className="mini" onClick={() => speak(seg.notes[mine], mine)} title={t("Read the translation aloud")}><Icon name="volume" size={13} /> {t("Listen")}</button>}
+        {onDelete && <button className="mini del-btn" onClick={() => onDelete(seg)} title={t('Delete this message')} aria-label={t('Delete this message')}><Icon name="x" size={12} /> {t('Delete')}</button>}
         {onFlag && seg.status !== 'pending' && <button className={'mini doubt-btn' + (seg.flag ? ' on' : '')} data-tour="doubt-btn" onClick={() => onFlag(seg)} title={t('Save this message as a doubt for your teacher')}>{seg.flag ? '⚑ ' + t('Doubt saved') : '⚑ ' + t('Doubt')}</button>}
         {seg.status === 'done' && onLost && <button className="mini" onClick={() => onLost(seg)} title={t("Explain this in simpler words")}><Icon name="hand" size={13} /> {t("I’m lost")}</button>}
       </div>
