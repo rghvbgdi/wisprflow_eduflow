@@ -11,6 +11,9 @@ import { formatSources, checkAnswer } from './guard.js';
 import { normalizeFilters } from './filters.js';
 import { rlog, qid } from './log.js';
 import { fingerprint } from './ingest.js';
+import { inScript } from '../script.js';
+import { outlineFrom, topSection } from './outline.js';
+import { aggregate } from './coverage.js';
 import { startChromaIfNeeded } from './chroma-local.js';
 
 /* ---------------- index lifecycle (non-blocking; never prevents the app from starting) ---------------- */
@@ -145,14 +148,14 @@ let docVersion = null;
 export const getDocVersion = () => (docVersion ||= (() => { try { return fingerprint(config().pdfPath); } catch { return 'unknown'; } })());
 export const DOC_ID = BOOK.id;
 
-export async function askBook({ question, lang = 'en', filters }) {
+export async function askBook({ question, lang = 'en', filters, where }) {
   question = String(question || '').trim().slice(0, 500);
   if (!question) return { error: 'EMPTY' };
   if (state.status !== 'ready' || !store) return { error: 'BOOK_NOT_READY', state: bookStatus() };
   const c = config();
   const language = LANG_NAMES[lang] || 'English';
   const t0 = Date.now();
-  const f = normalizeFilters(filters);
+  const f = where ? { where, canon: { scope: true } } : normalizeFilters(filters); // `where` = today's topics, built by scopeWhere()
   if (f.error) return { error: f.error, message: f.message };
   if (f.canon) rlog('retrieval', 'metadata filters applied', f.canon);
 
@@ -199,7 +202,13 @@ export async function askBook({ question, lang = 'en', filters }) {
   let out;
   const ta = Date.now();
   try {
-    out = await ANSWER.pipe(jsonModel()).pipe(parser).invoke({ book: BOOK.title, book_short: BOOK.short, language, question: asked, sources });
+    const call = (lng) => ANSWER.pipe(jsonModel()).pipe(parser).invoke({ book: BOOK.title, book_short: BOOK.short, language: lng, question: asked, sources });
+    out = await call(language);
+    // the answer must be in the student's language AND script; one stricter retry if it came back romanised or in English
+    if (lang !== 'en' && out?.in_book && out.answer && !inScript(out.answer, lang)) {
+      rlog('guard', 'answer was not in the chosen script, retrying once', { lang });
+      out = await call(`${language}. Write every sentence in the native script of that language. Never use Latin letters except for symbols, formulas and units`);
+    }
   } catch (e) {
     console.warn('[book] answer failed:', e.message?.slice(0, 120));
     return { ...base, inBook: true, via: 'search-only', text: null, citations: uniquePages(top.map((r, i) => cite(r.doc, r.sim, i + 1, query))).slice(0, 3), note: 'The AI service is busy, so here are the most relevant passages from the book.', ms: Date.now() - t0 };
@@ -227,15 +236,15 @@ export async function askBook({ question, lang = 'en', filters }) {
 /* ---------------- follow the teacher: where in the book is this sentence? (no answer is generated) ---------------- */
 const locCache = new Map();
 const LOCATE_MIN = Number(process.env.RAG_LOCATE_MIN || 0.45);
-export async function locateInBook({ text, hint = '' }) {
+export async function locateInBook({ text, hint = '', noLlm = false, where }) {
   text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
   hint = String(hint || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (text.length < 15) return { match: false, reason: 'short' };
   if (state.status !== 'ready' || !store) return { error: 'BOOK_NOT_READY' };
-  const ck = text + '|' + hint;
+  const ck = text + '|' + hint + '|' + (noLlm ? 'n' : '') + '|' + (where ? JSON.stringify(where) : '');
   if (locCache.has(ck)) return locCache.get(ck);
   let query = text;
-  if (llmAvailable() && looksNonEnglish(text)) {
+  if (!noLlm && llmAvailable() && looksNonEnglish(text)) {
     try {
       const out = await REWRITE.pipe(jsonModel()).pipe(parser).invoke({ question: text });
       if (out?.query) query = String(out.query).slice(0, 300);
@@ -243,7 +252,7 @@ export async function locateInBook({ text, hint = '' }) {
     if (query === text) { const lq = latinQuery(text); if (lq) query = lq; }
   } else if (looksNonEnglish(text)) { const lq = latinQuery(text); if (lq) query = lq; }
   if (hint) query = `${query} ${hint}`.slice(0, 300); // e.g. the formula's name: "Newton's second law"
-  const hits = await store.similaritySearchWithScore(query, 4);
+  const hits = await store.similaritySearchWithScore(query, 4, where);
   const ranked = hits.map(([doc, dist]) => ({ doc, sim: 1 - dist })).sort((a, b) => b.sim - a.sim);
   const best = ranked[0];
   let res;
@@ -314,4 +323,40 @@ export async function exerciseInfo({ chapter, question }) {
   }
   exCache.set(key, out);
   return out;
+}
+
+/* ---------------- the syllabus map, today's topics (scope) and coverage ---------------- */
+let outlineCache = null;
+export async function bookOutline() {
+  if (outlineCache) return outlineCache;
+  if (!chromaClient || state.status !== 'ready') return null;
+  const col = await chromaClient.getCollection({ name: config().collection, embeddingFunction: null });
+  const r = await col.get({ include: ['metadatas'] });
+  outlineCache = { title: BOOK.title, pages: state.pages, passages: state.chunks, ...outlineFrom(r.metadatas || []) };
+  return outlineCache;
+}
+
+/** Today's topics -> a Chroma filter. { chapter, sections: ["9.2", "9.3"] } (sections optional: the whole chapter). Needs the outline for sub-sections. */
+export async function scopeWhere(scope) {
+  const ch = Number(scope?.chapter);
+  if (!Number.isInteger(ch) || ch < 1) return undefined;
+  const nums = (Array.isArray(scope.sections) ? scope.sections : []).map(String).filter((x) => /^\d{1,2}\.\d{1,2}$/.test(x)).slice(0, 12);
+  if (!nums.length) return { chapterNumber: ch };
+  const o = await bookOutline();
+  const chap = o?.chapters.find((c) => c.number === ch);
+  const subs = nums.flatMap((n) => chap?.sections.find((s) => s.num === n)?.subs || [n]);
+  return { $and: [{ chapterNumber: ch }, { sectionNumber: { $in: [...new Set(subs)] } }] };
+}
+
+/** Match each teacher line to a section (embedding search only: no AI call per line), then aggregate per section. */
+export async function syllabusCoverage({ lines, plan }) {
+  if (state.status !== 'ready' || !store) return { error: 'BOOK_NOT_READY' };
+  const hits = [];
+  for (const l of (Array.isArray(lines) ? lines : []).slice(0, 160)) {
+    const text = String(l?.text || '').trim();
+    if (text.length < 15) continue;
+    const r = await locateInBook({ text, noLlm: true });
+    if (r.match && r.score >= 0.5) hits.push({ id: String(l.id), t: Number(l.t) || 0, chapter: r.chapterNumber, section: topSection(r.sectionNumber), score: r.score });
+  }
+  return { ...aggregate(hits, plan), lines: hits.length };
 }

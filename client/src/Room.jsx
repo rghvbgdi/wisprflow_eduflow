@@ -6,6 +6,12 @@ import { speakerOf, targetOf, TARGETS, SPEAKERS } from './langs.js';
 import { Row } from './ui.jsx';
 import { DoubtPanel, FormulaBoard, ImportantPanel } from './panels.jsx';
 import MyDoubts from './MyDoubts.jsx';
+import AgentPopup from './AgentPopup.jsx';
+import SyllabusTab from './syllabus/SyllabusTab.jsx';
+import { getPlan, setPlan as storePlan, planScope, samePlan } from './plan/planStore.js';
+import { loadSession, saveSession, touchClock, clearSession, rememberRoom } from './room/roomSession.js';
+import { parseCrewCommand, resolveCrewCommand, agentName } from './voice/crewCommand.js';
+import { getClassCode, setClassCode, setLang, normCode, sendDoubt, retractDoubt, watchRoom, doubtId } from './room/roomSync.js';
 import { useOpenPage } from './SourceViewer.jsx';
 import { formulaBoard, detectFormula, detectNotice } from './formula.js';
 import { saveLesson } from './lessons.js';
@@ -53,41 +59,45 @@ const PHRASES = {
 };
 /* The guided demo: five stages, each one product capability. A stage is complete when ALL its checks are ticked. */
 const STAGES = [
-  { id: 'teach', title: 'Live class', say: 'teach', tab: 'formulas' },
-  { id: 'problem', title: 'A problem: book + draw', say: 'problem', tab: 'doubts' },
-  { id: 'homework', title: 'Homework + page', say: 'homework', tab: 'important' },
-  { id: 'mydoubt', title: 'Save a doubt', hint: 'Tap ⚑ Doubt on the homework message, then Find in book in the Doubts tab.', tab: 'flagged' },
-  { id: 'ask', title: 'Beyond the book', say: 'ask', tab: 'doubts' },
-  { id: 'revise', title: 'Revise' },
+  { id: 'teach', title: '1 · Teach from the book', say: 'teach', tab: 'formulas' },
+  { id: 'problem', title: '2 · One problem, three agents', say: 'problem', tab: 'doubts' },
+  { id: 'homework', title: '3 · Homework, page and doubt', say: 'homework', tab: 'flagged' },
+  { id: 'ask', title: '4 · Beyond the book', say: 'ask', tab: 'doubts' },
+  { id: 'coverage', title: '5 · Syllabus coverage', hint: 'Open the Syllabus tab and tap Check coverage: it shows what the class covered, and what to catch up on.', tab: 'syllabus' },
+  { id: 'revise', title: '6 · Wrap up' },
 ];
 const drawn = (s) => s.diagram && s.diagram !== 'loading' && s.diagram.type && s.diagram.type !== 'none';
 const isHw = (s) => s.crew?.homework || (s.notice && s.notice.type !== 'important');
-const stageChecks = (id, { segments, base, doubts, webUsed }) => {
+const stageChecks = (id, { segments, base, doubts, webUsed, coverage, tab, bookOpened }) => {
   const fresh = segments.slice(base);
   const said = fresh.some((s) => s.status === 'done' || s.status === 'nokey');
-  const hwSeg = segments.find((s) => s.crew?.homework);
+  const booked = fresh.some((s) => s.crew && s.crew !== 'loading' && s.crew.book);
+  const hwSeg = fresh.find((s) => s.crew?.homework);
   if (id === 'teach') return [
     { label: 'Say it', done: said },
-    { label: 'Terms + formula captured', done: fresh.some((s) => s.formula) },
-    { label: 'Call crew → Class', done: fresh.some((s) => s.classCtx && s.classCtx !== 'loading') },
+    { label: 'Formula pinned', done: fresh.some((s) => s.formula) },
+    { label: 'Book Agent', done: booked },
+    { label: 'See page', done: bookOpened && booked },
   ];
   if (id === 'problem') return [
     { label: 'Say it', done: said },
-    { label: 'Call crew → Book', done: fresh.some((s) => s.crew && s.crew !== 'loading' && s.crew.book) },
-    { label: 'Call crew → Visual', done: fresh.some(drawn) },
+    { label: 'Book Agent', done: booked },
+    { label: 'Visual Agent', done: fresh.some(drawn) },
+    { label: 'Language Agent', done: fresh.some((s) => s.simpler && s.simpler !== '…') },
   ];
   if (id === 'homework') return [
     { label: 'Say it', done: said },
     { label: 'In Notes', done: fresh.some((s) => s.notice && s.notice.type !== 'important') || !!hwSeg },
-    { label: 'Call crew → Book: page', done: !!hwSeg },
-  ];
-  if (id === 'mydoubt') return [
-    { label: 'Tap ⚑ Doubt on the homework', done: segments.some((s) => s.flag && isHw(s)) },
-    { label: 'Find in book', done: segments.some((s) => s.flag && isHw(s) && s.flag.page) },
+    { label: 'Book Agent: page', done: !!hwSeg },
+    { label: '⚑ Doubt + page', done: fresh.some((s) => s.flag && s.flag.page) },
   ];
   if (id === 'ask') return [
     { label: 'Ask Julius Caesar', done: doubts.some((d) => d.crew?.final && /julius/i.test(d.q)) },
     { label: 'Search the web', done: webUsed },
+  ];
+  if (id === 'coverage') return [
+    { label: 'Open Syllabus', done: tab === 'syllabus' || !!coverage },
+    { label: 'Check coverage', done: !!coverage },
   ];
   return [];
 };
@@ -104,14 +114,17 @@ export default function Room({ query, nav }) {
   targetsRef.current = targets;
   const myLang = targetOf(mine);
   const touring = !!query.tour;
-  const doubtRec = mine === 'en' ? (speaker.code === 'en' ? 'en-IN' : 'hi-IN') : mine === 'hi' ? 'hi-IN' : myLang.rec; // Hinglish doubts are recognised best as hi-IN
+  // what the student says to the app (questions, "Book Agent, run on message 3") is recognised in the language they chose, never the teacher's
+  const doubtRec = mine === 'hi' ? 'hi-IN' : myLang.rec || 'en-IN';
   const doubtWhisper = doubtRec === 'en-IN' ? 'en' : doubtRec === 'hi-IN' ? 'hi' : '';
   const phrases = PHRASES[speaker.code] || PHRASES.en;
 
   const [ai, setAi] = useState(null);
-  const [phase, setPhase] = useState('ready'); // ready | live | paused | ended
+  const sessKey = JSON.stringify(query);
+  const restored = useRef(loadSession(sessKey)).current; // coming back from the Teacher view: the class is exactly as you left it
+  const [phase, setPhase] = useState(restored?.segments?.length ? 'paused' : 'ready'); // ready | live | paused | ended
   const [source, setSource] = useState(touring ? 'mic' : query.src === 'mic' || query.src === 'tab' ? query.src : mode === 'online' ? 'tab' : 'mic');
-  const [segments, setSegments] = useState([]);
+  const [segments, setSegments] = useState(restored?.segments || []);
   const [interim, setInterim] = useState('');
   const [level, setLevel] = useState(0);
   const [error, setError] = useState(null);
@@ -120,15 +133,29 @@ export default function Room({ query, nav }) {
   const [engine, setEngine] = useState(null);
   const [muted, setMuted] = useState(false);
   const [flash, setFlash] = useState(null);
-  const [doubts, setDoubts] = useState([]);
-  const [tab, setTab] = useState('doubts');
+  const [doubts, setDoubts] = useState(restored?.doubts || []);
+  const [tab, setTab] = useState(restored?.tab || 'doubts');
   const [lesson, setLesson] = useState(null);
   const [finishing, setFinishing] = useState(false);
-  const [audio, setAudio] = useState({});
-  const [tour, setTour] = useState(touring ? { i: 0, base: 0, ok: false } : null);
+  const [audio, setAudio] = useState(restored?.audio || {});
+  const [tour, setTour] = useState(restored ? restored.tour ?? null : touring ? { i: 0, base: 0, ok: false } : null);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState('');
-  const [webUsed, setWebUsed] = useState(false);
+  const [webUsed, setWebUsed] = useState(!!restored?.webUsed);
+  const [plan, setPlanState] = useState(() => getPlan()); // today's topics, chosen by the teacher
+  const [coverage, setCoverage] = useState(restored?.coverage || null);
+  const [checking, setChecking] = useState(false);
+  const planRef = useRef(plan);
+  planRef.current = plan;
+  const scope = planScope(plan);
+  const [toast, setToast] = useState(null); // { msg, kind } feedback for voice / crew commands
+  const [popup, setPopup] = useState(null); // { agents } : "Book Agent, do this" -> which message?
+  const [classCode, setCode] = useState(() => getClassCode());
+  const [roomLink, setRoomLink] = useState('');
+  const resumeAfterVoice = useRef(false);
+  const toastTimer = useRef(null);
+  const syncTimers = useRef({});
+  const showToast = (msg, kind = 'ok') => { setToast({ msg, kind }); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 4200); };
   const [gpos, setGpos] = useState(() => { try { return JSON.parse(localStorage.getItem('eduflow.guide.pos') || 'null'); } catch { return null; } });
   const drag = useRef(null);
   const pv = useOpenPage();
@@ -137,11 +164,12 @@ export default function Room({ query, nav }) {
   const [bookAsked, setBookAsked] = useState(0);
   const [bookReady, setBookReady] = useState(false);
   const [armed, setArmed] = useState(null); // the agent the student picked on the right; the next message tapped on the left runs it
-  const [bookOpened, setBookOpened] = useState(false);
+  const [bookOpened, setBookOpened] = useState(!!restored?.bookOpened);
   const t = useT(); // subscribes the room (and everything under it) to translation updates
-  useEffect(() => { setUiLang(mine); return () => setUiLang('en'); }, [mine]); // the whole screen follows the student's language
+  useEffect(() => { setUiLang(mine); setLang(mine); return () => setUiLang('en'); }, [mine]); // the whole screen, and the Teacher view, follow the student's language
 
-  const clock = useRef(new Clock());
+  const clock = useRef(null);
+  if (!clock.current) { clock.current = new Clock(); if (restored?.clock) clock.current.acc = restored.clock * 1000; }
   const cap = useRef(null);
   const queue = useRef([]);
   const inflight = useRef(false);
@@ -154,7 +182,7 @@ export default function Room({ query, nav }) {
   mutedRef.current = muted;
   const listRef = useRef(null);
   const nearBottom = useRef(true);
-  const lessonId = useRef('l' + Date.now().toString(36));
+  const lessonId = useRef(restored?.lessonId || 'l' + Date.now().toString(36));
 
   useEffect(() => {
     get('/api/status').then((d) => { aiRef.current = d.ai.configured; setAi(d.ai.configured); }).catch(() => setAi(false));
@@ -173,6 +201,18 @@ export default function Room({ query, nav }) {
     if (el && nearBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [segments.length]);
 
+  useEffect(() => { rememberRoom(window.location.hash); }, []); // so the Teacher view can always send you back here
+  // remember the class so leaving (Teacher view, another page) and coming back loses nothing
+  useEffect(() => {
+    if (phase === 'ended') { clearSession(sessKey); return; }
+    saveSession(sessKey, { segments, doubts, tab, tour, audio, webUsed, bookOpened, coverage, lessonId: lessonId.current, clock: clock.current.now(), hash: window.location.hash });
+  }, [segments, doubts, tab, tour, audio, webUsed, bookOpened, coverage, phase]);
+  useEffect(() => () => touchClock(sessKey, clock.current.now()), []);
+  // sentences that were still being translated when the student left are translated now
+  useEffect(() => {
+    const todo = (restored?.segments || []).filter((s) => s.status === 'pending');
+    if (todo.length) { todo.forEach((s) => queue.current.push({ id: s.id, text: s.text, to: targetsRef.current })); flush(); }
+  }, []);
   // is the textbook indexed? (checked until ready)
   useEffect(() => {
     let stop = false; let t;
@@ -193,7 +233,7 @@ export default function Room({ query, nav }) {
   //   (the Book Agent also finds a homework question's page)
   function crewLine(seg) {
     patch(seg.id, { crew: 'loading' });
-    post('/api/crew/line', { text: seg.text, formula: seg.formula || undefined })
+    post('/api/crew/line', { text: seg.text, formula: seg.formula || undefined, scope })
       .then((r) => patch(seg.id, (s) => {
         const pg = r.homework ? (r.homework.questionPage || r.homework.exercisePage) : r.book ? (r.book.printedPage || r.book.page) : '';
         return {
@@ -213,7 +253,26 @@ export default function Room({ query, nav }) {
       .then((a) => patch(seg.id, { classCtx: { text: a.text || '', citations: a.citations || [] } }))
       .catch(() => patch(seg.id, { classCtx: { text: t('Could not reach the class agent. Try again.'), citations: [] } }));
   }
-  const toggleFlag = (seg) => { patch(seg.id, seg.flag ? { flag: null } : { flag: { note: '', page: '', at: Date.now() } }); if (!seg.flag) setTab('flagged'); };
+  // ---- send a saved doubt to the teacher's class code (anonymous, only when the student presses Send) ----
+  async function sendToTeacher(seg) {
+    if (normCode(classCode).length < 3) return;
+    try { await sendDoubt(classCode, lessonId.current, seg, mine); patch(seg.id, (x) => ({ flag: { ...x.flag, sent: true, resolved: false } })); }
+    catch { showToast('Could not reach the teacher view. Check the code and try again.', 'warn'); }
+  }
+  const resync = (id) => { // a sent doubt follows the student's edits to the note or page
+    clearTimeout(syncTimers.current[id]);
+    syncTimers.current[id] = setTimeout(() => { const sg = segsRef.current.find((x) => x.id === id); if (sg?.flag?.sent && normCode(classCode).length >= 3) sendDoubt(classCode, lessonId.current, sg, mine).catch(() => {}); }, 700);
+  };
+  // teacher marks a doubt as re-explained -> it shows on the student's card
+  useEffect(() => {
+    if (normCode(classCode).length < 3) { setRoomLink(''); return undefined; }
+    return watchRoom(classCode, (snap) => {
+      if (snap.plan && !samePlan(snap.plan, planRef.current)) { storePlan(snap.plan); setPlanState(snap.plan); } // the teacher chose today's topics
+      const done = new Set(snap.resolvedIds || []);
+      setSegments((ss) => ss.map((x) => (x.flag?.sent && !x.flag.resolved && done.has(doubtId(lessonId.current, x)) ? { ...x, flag: { ...x.flag, resolved: true } } : x)));
+    }, setRoomLink);
+  }, [classCode]);
+  const toggleFlag = (seg) => { if (seg.flag?.sent) retractDoubt(classCode, lessonId.current, seg).catch(() => {}); patch(seg.id, seg.flag ? { flag: null } : { flag: { note: '', page: String(seg.crew?.homework?.questionPage || seg.crew?.homework?.exercisePage || seg.crew?.book?.printedPage || ''), at: Date.now() } }); if (!seg.flag) setTab('flagged'); };
   function runAgent(seg, id) {
     if (id === 'book') crewLine(seg);
     else if (id === 'class') classLine(seg);
@@ -250,7 +309,7 @@ export default function Room({ query, nav }) {
     window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, []);
-  const checks = step ? stageChecks(step.id, { segments, base: tour.base, doubts, webUsed }) : [];
+  const checks = step ? stageChecks(step.id, { segments, base: tour.base, doubts, webUsed, coverage, tab, bookOpened }) : [];
   useEffect(() => {
     if (!tour || tour.ok || !step || !checks.length || !checks.every((c) => c.done)) return;
     setTour((t) => ({ ...t, ok: true }));
@@ -259,18 +318,20 @@ export default function Room({ query, nav }) {
   }, [checks.map((c) => c.done).join(), tour?.i]);
   // the mic goes off as soon as the teacher's line has been heard, so nothing else is recorded
   useEffect(() => { if (step?.say && checks[0]?.done && phaseRef.current === 'live') hold(); }, [checks[0]?.done, tour?.i]);
-  // point at the next thing to click (a pulsing ring): Call crew on the newest message, then the agent the guide wants
+  // pulse the next thing to click: Call crew on the newest message, then the agent / button this stage wants
   useEffect(() => {
     if (!step) return undefined;
     const c = checks.map((x) => x.done);
-    const agent = step.id === 'teach' && c[0] && !c[2] ? 'class' : step.id === 'problem' && c[0] && !c[1] ? 'book' : step.id === 'problem' && c[1] && !c[2] ? 'visual' : step.id === 'homework' && c[0] && !c[2] ? 'book' : null;
-    const hw = segments.find((x) => isHw(x))?.id;
+    const agentFor = { teach: [null, 'book'], problem: [null, 'book', 'visual', 'language'], homework: [null, null, 'book'] }[step.id];
+    const agent = agentFor && c[0] ? agentFor[c.findIndex((d, i) => i > 0 && !d)] || null : null;
     const last = (sel) => { const all = document.querySelectorAll(sel); return all[all.length - 1]; };
     const tick = () => {
       document.querySelectorAll('.tour-focus').forEach((n) => n.classList.remove('tour-focus'));
       let el = null;
-      if (step.id === 'mydoubt' && hw) el = !c[0] ? document.querySelector(`#seg-${hw} .doubt-btn`) : !c[1] ? document.querySelector(`.md-card[data-seg="${hw}"] .md-find`) : null;
+      if (step.id === 'teach' && c[2] && !c[3]) el = last('.lb-open[data-tour=see-page]');
+      else if (step.id === 'homework' && c[2] && !c[3]) el = tab === 'flagged' ? document.querySelector('.md-card .md-find') : last('#seg-' + (segments.find((x) => x.crew?.homework)?.id) + ' .doubt-btn');
       else if (step.id === 'ask' && c[0] && !c[1]) el = last('.consent .btn.primary');
+      else if (step.id === 'coverage') el = !c[0] ? document.querySelector('.tab[data-tour=tab-syllabus]') : !c[1] ? document.querySelector('.cov-check') : null;
       else if (agent) el = document.querySelector('.ca-menu') ? last(`.ca-menu .ca-chip[data-agent=${agent}]`) : last('.crew-btn[data-tour=call-crew]');
       el?.classList.add('tour-focus');
     };
@@ -413,7 +474,7 @@ export default function Room({ query, nav }) {
 
   /* ---------------- doubts ---------------- */
   async function beforeVoice() {
-    if (phaseRef.current === 'live') { hold(); await sleep(450); } // free the microphone from the class first
+    if (phaseRef.current === 'live') { resumeAfterVoice.current = true; hold(); await sleep(450); } // free the microphone from the class first
     stopSpeaking();
   }
   function markLatest() {
@@ -421,7 +482,41 @@ export default function Room({ query, nav }) {
     if (last) patch(last.id, { marked: true });
     return last;
   }
+  // ---- "crew flow": "Book Agent, run on message 3" / "Visual agent, do this" -> which message? ----
+  function runOnMessage(agent, index) {
+    const seg = segsRef.current[index - 1];
+    if (!seg) return `There is no message ${index}.`;
+    if (seg.status === 'pending' || (agent === 'language' && seg.status !== 'done')) return `Message ${index} is still being translated. Try again in a moment.`;
+    if (String(seg.text || '').trim().length < 8) return `Message ${index} is too short for the ${agentName(agent)}.`;
+    if (seg.crew === 'loading' && agent === 'book') return null; // already running
+    runAgent(seg, agent);
+    jump(seg.id);
+    return null;
+  }
+  function finishVoice() { if (resumeAfterVoice.current && phaseRef.current === 'paused') resume(); resumeAfterVoice.current = false; }
+  function crewCommand(cmd) {
+    const r = resolveCrewCommand(cmd, segsRef.current.length);
+    if (r.error) { showToast(r.error, 'warn'); finishVoice(); return; }
+    if (r.popup) { setPopup({ agents: r.popup }); return; }
+    const errs = r.runs.map((x) => runOnMessage(x.agent, x.index)).filter(Boolean);
+    if (errs.length) showToast(errs[0], 'warn');
+    else showToast(r.runs.map((x) => `${agentName(x.agent)} → #${x.index}`).join(' · '));
+    finishVoice();
+  }
+  function popupPick(index) {
+    const agents = popup?.agents || [];
+    setPopup(null);
+    const errs = agents.map((a) => runOnMessage(a, index)).filter(Boolean);
+    if (errs.length) showToast(errs[0], 'warn'); else showToast(agents.map((a) => `${agentName(a)} → #${index}`).join(' · '));
+    finishVoice();
+  }
   async function ask(q) {
+    // "Conductor, who wrote Julius Caesar?" shows the planner; otherwise the Conductor works silently
+    const cm = String(q).match(/^\s*(?:the\s+)?(?:conductor|कंडक्टर|कण्डक्टर)\b[\s,:।-]*(?:run\s*)?/i);
+    const showConductor = !!cm;
+    if (cm) q = q.slice(cm[0].length).trim() || q;
+    const vc = parseCrewCommand(q);
+    if (vc) { crewCommand(vc); return; }
     const c = command(q);
     const id = 'd' + Date.now().toString(36);
     if (c) {
@@ -435,10 +530,10 @@ export default function Room({ query, nav }) {
     if (phaseRef.current === 'live') hold();
     stopSpeaking();
     setTab('doubts');
-    setDoubts((d) => [...d, { id, q, phase: 'processing', crew: { guard: null, plan: null, agents: {} } }]);
+    setDoubts((d) => [...d, { id, q, phase: 'processing', crew: { guard: null, plan: null, agents: {}, showConductor } }]);
     // the crew: Conductor + Class / Book / Visual / Language agents, streamed live
     try {
-      const fin = await streamCrew({ question: q, lang: mine, segments: compact(segsRef.current) }, (e) => {
+      const fin = await streamCrew({ question: q, lang: mine, segments: compact(segsRef.current), scope }, (e) => {
         if (e.type !== 'final') setDoubts((d) => d.map((x) => (x.id === id ? { ...x, crew: reduceCrew(x.crew, e) } : x)));
       });
       setDoubts((d) => d.map((x) => (x.id === id ? { ...x, phase: 'done', answer: { found: !!fin.found, via: 'crew', text: fin.answer?.text || fin.message || '' }, crew: { ...x.crew, final: fin } } : x)));
@@ -469,6 +564,19 @@ export default function Room({ query, nav }) {
   const toggleMark = (id) => patch(id, (s) => ({ marked: !s.marked, autoMarked: false }));
 
   /* ---------------- end of class: recap + save ---------------- */
+  // Which sections of the book did the class cover? Every teacher line is matched to a section (embedding search only).
+  async function checkCoverage(quiet) {
+    const lines = segsRef.current.filter((x) => (x.status === 'done' || x.status === 'nokey') && String(x.text || '').length >= 15).map((x) => ({ id: x.id, t: x.t, text: x.text }));
+    if (!lines.length) return null;
+    if (!quiet) setChecking(true);
+    try {
+      const c = await post('/api/coverage', { lines, plan: plan ? { chapter: plan.chapter, sections: plan.sections } : null });
+      setCoverage(c);
+      if (normCode(classCode).length >= 3) post('/api/room/coverage', { room: normCode(classCode), coverage: { sections: c.sections, summary: c.summary } }).catch(() => {});
+      return c;
+    } catch { if (!quiet) showToast('Could not check coverage right now. Try again.', 'warn'); return null; }
+    finally { if (!quiet) setChecking(false); }
+  }
   async function endClass() {
     cap.current?.stop();
     cap.current = null;
@@ -482,12 +590,14 @@ export default function Room({ query, nav }) {
     const segs = compact(segsRef.current);
     if (!segs.length) { setFinishing(false); return; }
     let recap = null;
+    const cov = plan ? await checkCoverage(true) : null;
     try { recap = await post('/api/recap', { segments: segs, to: targetsRef.current }); } catch {}
     const l = {
       id: lessonId.current, course: touring ? 'Guided class' : 'My classes', title: recap?.title || 'Class',
       date: new Date().toISOString().slice(0, 10), mode, from: speakerRef.current.code, to: targetsRef.current, segments: segs.map((x) => { const g = segsRef.current.find((y) => y.id === x.id)?.diagram; return g && g.type && g.type !== 'none' ? { ...x, diagram: g } : x; }).map((x) => { const fl = segsRef.current.find((y) => y.id === x.id)?.flag; return fl ? { ...x, flag: fl } : x; }), recap, quiz: null,
       doubts: doubts.filter((d) => d.phase === 'done' && d.answer?.via !== 'command').map((d) => ({ q: d.q, answer: { text: d.answer.text, found: d.answer.found, general: d.answer.general, citations: d.answer.citations || [] } })),
     };
+    if (cov && plan) l.coverage = { plan: { chapter: plan.chapter, chapterTitle: plan.chapterTitle, sections: plan.sections }, ...cov };
     saveLesson(l);
     setLesson(l);
     setFinishing(false);
@@ -511,6 +621,7 @@ export default function Room({ query, nav }) {
     ['formulas', 'Formulas', 'sparkle', formulas.length],
     ['flagged', 'Doubts', 'hand', segments.filter((x) => x.flag).length],
     ['important', 'Notes', 'check', importantCount],
+    ['syllabus', 'Syllabus', 'columns', coverage?.summary ? coverage.summary.covered : 0],
   ];
   const explore = [
     { label: 'Tap “Ask crew” on any line', done: segments.some((s) => s.crew && s.crew !== 'loading') },
@@ -528,6 +639,7 @@ export default function Room({ query, nav }) {
           <span>{speaker.label} <Icon name="arrow" size={12} /> {targets.map((l) => targetOf(l).label).join(' · ')}</span>
         </div>
         <BookMenu />
+        {plan && <button className={'plan-chip' + (tab === 'syllabus' ? ' on' : '')} onClick={() => setTab('syllabus')} title={t('Today’s topics: open the syllabus')}><small>{t('Today')}</small><b>{t('Ch {n}', { n: plan.chapter })}{plan.sections.length ? ' · ' + plan.sections.map((s) => s.num).join(', ') : ''}</b></button>}
         <div className="langpick">
           <button className={'btn sm' + (langOpen ? ' on' : '')} onClick={() => setLangOpen((v) => !v)} aria-expanded={langOpen}><Icon name="globe" size={15} /> {t("Languages")}</button>
           {langOpen && (
@@ -543,11 +655,11 @@ export default function Room({ query, nav }) {
             </div>
           )}
         </div>
-        <div className={'pill st-' + (error ? 'error' : phase)} role="status" aria-live="polite">
+        {(error || phase === 'live') && <div className={'pill st-' + (error ? 'error' : phase)} role="status" aria-live="polite">
           <span className="dot" />
           {phase === 'live' && <span className="lvl" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} style={{ height: 4 + Math.min(14, level * 120 * (1 + i * 0.4)) }} />)}</span>}
           {error ? t('Microphone unavailable') : statusText}
-        </div>
+        </div>}
       </header>
 
       {error && (
@@ -576,7 +688,7 @@ export default function Room({ query, nav }) {
                 <button className="btn primary sm" onClick={endClass}><Icon name="check" size={14} /> {t('End class')}</button>
               ) : (
                 <>
-                  {!tour.ok && (step.id === 'mydoubt' ? <p className="gm-say">{t(step.hint)}</p> : <p className="gm-say" lang="hi">“{step.say ? phrases[step.say] : phrases.ask}”</p>)}
+                  {!tour.ok && (step.id === 'coverage' ? <p className="gm-say">{t(step.hint)}</p> : <p className="gm-say" lang="hi">“{step.say ? phrases[step.say] : phrases.ask}”</p>)}
                   {!tour.ok && step.say && !checks[0].done && (
                     typing ? (
                       <form className="g-type" onSubmit={(e) => { e.preventDefault(); sayTyped(typed); setTyped(''); }}>
@@ -592,7 +704,7 @@ export default function Room({ query, nav }) {
                   )}
                   {!tour.ok && step.id === 'ask' && !checks[0].done && null}
                   <div className="gm-checks">{checks.map((x) => <span key={x.label} className={'gm-chk' + (x.done ? ' done' : '')}>{x.done ? <Icon name="check" size={11} /> : <i />}{t(x.label)}</span>)}</div>
-                  {tour.ok && <div className="gm-next"><span>{successText(step.id, { segments, formulas, doubts, t })}</span><button className="btn primary sm" onClick={nextStep}>{t('Next')} <Icon name="arrow" size={13} /></button></div>}
+                  {tour.ok && <div className="gm-next"><span>{successText(step.id, { segments, formulas, doubts, coverage, t })}</span><button className="btn primary sm" onClick={nextStep}>{t('Next')} <Icon name="arrow" size={13} /></button></div>}
                 </>
               )}
               <div className="gm-foot">{step.id !== 'revise' && <button className="link" onClick={nextStep}>{t('Skip stage')}</button>}<button className="link" onClick={endTour}>{t('End guide')}</button></div>
@@ -635,7 +747,7 @@ export default function Room({ query, nav }) {
                 {targets.map((l) => <span key={l}>{targetOf(l).label}{targetOf(l).status === 'beta' ? <em className="beta">{t("beta")}</em> : null}</span>)}
               </div>
               <div className="list" ref={listRef} onScroll={(e) => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
-                {segments.map((s) => <Row key={s.id} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} onFlag={toggleFlag} onJump={jump} onAgent={runAgent} onOpenBook={() => setBookOpened(true)} armed={armed ? LINE_AGENTS.find((a) => a.id === armed)?.name : null} onPick={pickAgent} bookReady={bookReady} onDraw={drawFor} aiReady={ai !== false} />)}
+                {segments.map((s, i) => <Row key={s.id} index={i + 1} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} onFlag={toggleFlag} onJump={jump} onAgent={runAgent} onOpenBook={() => setBookOpened(true)} armed={armed ? LINE_AGENTS.find((a) => a.id === armed)?.name : null} onPick={pickAgent} bookReady={bookReady} onDraw={drawFor} aiReady={ai !== false} />)}
                 {!segments.length && <p className="empty-note">{t("Start talking. Finished sentences appear here with their translation.")}</p>}
               </div>
               <div className={'interim' + (held ? ' paused' : '')} aria-live="off">
@@ -658,9 +770,10 @@ export default function Room({ query, nav }) {
           </div>
           {tab === 'doubts' && <DoubtPanel live={phase === 'live'} held={held} onHold={hold} onResume={resume} doubts={doubts} onAsk={ask} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onJump={jump} lang={mine} canHold={phase !== 'ready'} guidedChip={step?.id === 'explore'} armed={armed} onArm={(a) => setArmed((x) => (x === a ? null : a))} />}
           {tab === 'formulas' && <FormulaBoard formulas={formulas} segments={segments} lang={mine} onJump={jump} onAsk={(q) => ask(q)} />}
-          {tab === 'flagged' && <MyDoubts segments={segments} lang={mine} onJump={jump} onNote={(id, note) => patch(id, (x) => ({ flag: { ...x.flag, note } }))} onPage={(id, page) => patch(id, (x) => ({ flag: { ...x.flag, page } }))} onFindPage={(sg) => crewLine(sg)} onRemove={(id) => patch(id, { flag: null })} onOpenBook={(b) => pv.open(b)} />}
+          {tab === 'syllabus' && <SyllabusTab plan={plan} coverage={coverage} onCheck={checkCoverage} checking={checking} hasLines={segments.some((x) => (x.status === 'done' || x.status === 'nokey') && String(x.text || '').length >= 15)} planHref={'#/plan?next=' + encodeURIComponent(window.location.hash.replace(/^#/, ''))} onJump={jump} />}
+          {tab === 'flagged' && <MyDoubts segments={segments} lang={mine} onJump={jump} onNote={(id, note) => { patch(id, (x) => ({ flag: { ...x.flag, note } })); resync(id); }} onPage={(id, page) => { patch(id, (x) => ({ flag: { ...x.flag, page } })); resync(id); }} onFindPage={(sg) => crewLine(sg)} onRemove={(id) => { const sg = segsRef.current.find((x) => x.id === id); if (sg?.flag?.sent) retractDoubt(classCode, lessonId.current, sg).catch(() => {}); patch(id, { flag: null }); }} onOpenBook={(b) => pv.open(b)} code={classCode} onCode={(c) => { const n = normCode(c); setCode(n); setClassCode(n); }} onSend={sendToTeacher} link={roomLink} />}
           {tab === 'important' && <ImportantPanel segments={segments} lang={mine} onJump={jump} onUnmark={toggleMark} />}
-          {tab === 'book' && <><BookShelf compact /><LookupList segments={segments} onJump={jump} /><BookPanel compact lang={mine} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onAsked={() => { if (phaseRef.current === 'live') hold(); setBookAsked((n) => n + 1); }} /></>}
+          {tab === 'book' && <><BookShelf compact /><LookupList segments={segments} onJump={jump} /><BookPanel compact scope={scope} lang={mine} rec={doubtRec} whisperLang={doubtWhisper} beforeVoice={beforeVoice} onAsked={() => { if (phaseRef.current === 'live') hold(); setBookAsked((n) => n + 1); }} /></>}
         </aside>
       </div>
 
@@ -677,15 +790,17 @@ export default function Room({ query, nav }) {
         </footer>
       )}
       {pv.modal}
+      {popup && <AgentPopup agents={popup.agents} messages={segments.map((s, i) => ({ index: i + 1, t: s.t, text: s.text, status: s.status }))} onPick={popupPick} onClose={() => { setPopup(null); finishVoice(); }} />}
+      {toast && <div className={'crew-toast ' + toast.kind} role="status">{toast.msg}</div>}
     </div>
   );
 }
 
-function successText(id, { segments, formulas, doubts, t }) {
-  if (id === 'teach') return t('Terms and the formula were captured; the Class Agent gave the context.');
-  if (id === 'problem') { const b = segments.find((x) => x.crew?.book)?.crew.book; return b ? t('Same question found in the book, p. {p}. Diagram drawn.', { p: b.printedPage || b.page }) : t('Done'); }
-  if (id === 'homework') { const h = segments.find((x) => x.crew?.homework)?.crew.homework; return h ? t('Saved in Notes. Book page: {p}', { p: h.questionPage || h.exercisePage }) : t('Done'); }
+function successText(id, { segments, formulas, doubts, coverage, t }) {
+  if (id === 'teach') { const b = segments.find((x) => x.crew?.book)?.crew.book; return b ? t('One message: translated, formula pinned, found in the book on p. {p}.', { p: b.printedPage || b.page }) : t('Done'); }
+  if (id === 'problem') return t('The same question was found in the book, drawn, and explained simply.');
+  if (id === 'homework') { const h = segments.find((x) => x.crew?.homework)?.crew.homework; return h ? t('Homework saved in Notes with its book page ({p}), and kept as a doubt.', { p: h.questionPage || h.exercisePage }) : t('Done'); }
   if (id === 'ask') return t('Not in the class or the book: you chose the web.');
-  if (id === 'mydoubt') return t('Saved for your teacher, with its time and book page.');
+  if (id === 'coverage') return coverage?.summary ? t('{c} covered · {m} not covered yet', { c: coverage.summary.covered, m: coverage.summary.missed }) : t('Done');
   return '';
 }

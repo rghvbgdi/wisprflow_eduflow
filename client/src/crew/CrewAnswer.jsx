@@ -33,12 +33,14 @@ export default function CrewAnswer({ d, lang, onJump }) {
   const badges = [
     f.class?.found && { k: 'class', icon: 'school', text: `${t('Class')}${f.class.time ? ' ' + f.class.time : ''}`, onClick: f.class.segId ? () => onJump(f.class.segId) : null },
     f.book?.inBook && { k: 'book', icon: 'book', text: `${t('Book')} p. ${f.book.citations?.[0]?.printedPage || f.book.citations?.[0]?.page}${f.book.cached ? ' · ' + t('cached') : ''}` },
+    f.book?.outsideToday && { k: 'out', icon: 'alert', text: t('Outside today’s topics') },
     f.diagram && { k: 'vis', icon: 'sparkle', text: t('Visual Agent') },
     a.translated && { k: 'lang', icon: 'globe', text: a.language },
   ].filter(Boolean);
   return (
     <div className="crew-answer">
       <p className="a-text">{orig ? a.english : a.text}</p>
+      {lang !== 'en' && !a.translated && <p className="hint">{t('The Language Agent could not translate this just now, so the English source is shown.')}</p>}
       <div className="prov">
         {badges.map((b) => (b.onClick
           ? <button key={b.k} className="prov-chip" onClick={b.onClick}><Icon name={b.icon} size={11} /> {b.text}</button>

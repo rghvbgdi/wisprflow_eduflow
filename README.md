@@ -24,14 +24,14 @@ Use **Chrome or Edge** for instant live text. Other browsers fall back to AI tra
 
 **Start demo → 3 setup steps.** The best choices are pre-selected: *Hindi + English* (best use case) and *English* (recommended), then a live mic check.
 
-The **guided demo** is a small, draggable card (move it by its title bar). You play the teacher; the screen is the student's view:
+The **guided demo** starts with the **teacher**: the uploaded textbook (large cover) and a **syllabus map** where you pick today's chapter and topics. Then a small, draggable card walks the student side in 6 stages, each stacking several features on **one message**:
 
-1. **Live class:** say a line with a formula. It appears in your language, the formula is pinned in *Formulas*, then **Call crew → Class Agent** shows what the class said about it.
-2. **A problem: book + draw:** the teacher reads a real exercise from the book (Chapter 9, Question 10: a 200 N force pulls a cabinet at constant velocity). **Call crew → Book Agent** finds the same question on page 128; **Call crew → Visual Agent** draws the force diagram.
-3. **Homework + page:** "Chapter 3 exercise, question 10 is homework" goes into *Notes* automatically; the Book Agent finds its page (44).
-4. **Save a doubt:** tap **⚑ Doubt** on that message; in the **Doubts** tab add a note in any language and let the Book Agent fill in the book page. **Copy for my teacher** exports the list.
-5. **Beyond the book:** ask "Who wrote Julius Caesar?": the crew says neither the class nor the book covers it and **offers a web search** (Tavily MCP), only if you say yes.
-6. **Revise:** end class for the revision kit: recap, formula sheet, homework, practice quiz, downloadable notes.
+1. **Teach from the book:** one line with a formula: translated, formula pinned, **Book Agent** finds it, **See page** opens the real page.
+2. **One problem, three agents:** the cabinet question from Chapter 9 (p. 128): **Book Agent** (same question), **Visual Agent** (force diagram), **Language Agent** (simpler explanation).
+3. **Homework, page and doubt:** homework goes into *Notes*; the Book Agent finds its page (44); **⚑ Doubt** saves it with that page.
+4. **Beyond the book:** "Who wrote Julius Caesar?": the crew offers a **web search** (Tavily MCP), only if you say yes.
+5. **Syllabus coverage:** **Check coverage** shows covered / touched / not covered, plus a catch-up list.
+6. **Wrap up:** **End class**, then a **Next-by-Next revision-kit tour**: coverage, recap, formula sheet, homework, practice quiz.
 
 Every spoken step has **Type it** and **Skip stage**, so the guide never gets stuck.
 
@@ -49,6 +49,23 @@ Every spoken step has **Type it** and **Skip stage**, so the guide never gets st
 - **Ask the crew** (Crew tab): a **Conductor** plans which agents a question needs, runs Class and Book **in parallel**, then Visual and Language, and streams progress live (`POST /api/crew/ask`, NDJSON). Agents that are not needed are shown greyed out with the reason. Neither class nor book covers it? The crew **offers a web search** instead of guessing.
 - **Per message, student's choice:** under every teacher message, **Call crew** opens the four agents; pick one and only that agent runs. You can also pick an agent in the right bar first, then tap a message on the left. Nothing runs automatically.
 - Class and Book answer in English (the source of truth); the Language Agent produces the student's language and validates that numbers and page references survived.
+
+## Crew flow: talk to the agents
+
+Every message in the left column is numbered (**#1, #2…**). Use the mic or the text box in the Crew tab:
+
+- “**Book Agent, run on message 3**”, “**Visual agent on the last one**”, “**Class agent and Visual agent on 2**”, “**Book agent on 2 and Visual agent on 3**”.
+- “**Language agent, do this**” (no message named) opens a small **“Which message?”** pop-up with the latest messages, or type a number.
+- Works in English and Hindi/Hinglish (“बुक एजेंट मैसेज तीन”). Ordinary questions (“What does the book agent do?”) are *not* treated as commands. Out-of-range numbers, messages still being translated and ambiguous requests get a short on-screen explanation instead of guessing. The class mic resumes by itself afterwards.
+
+## Teacher view: what is the class finding confusing?
+
+Open **Teacher view** (top bar, `#/teacher`). It shows a **class code**. Students enter it in their **Doubts** tab and press **Send to teacher** on a doubt they saved.
+
+- **Live heat map:** doubts on the same sentence (even worded slightly differently by each student's recognition) are grouped: "**3 students stuck**" on 04:10, with each student's note in their own language (Tamil, Telugu…), and the book pages they opened.
+- **How could I re-explain?** An AI suggestion, grounded in the teacher's own sentence and the matching book passage (no invented numbers or facts), with a short line the teacher can say. Student notes are treated as untrusted data.
+- **Mark re-explained:** the student's doubt card shows "✓ Your teacher addressed this".
+- **Privacy by design:** nothing is sent unless the student presses *Send*; students are anonymous ("Student 3"); no audio; stored in server memory only and cleared on restart. Works across devices (server-sent events), including two tabs on one laptop. **Try it with demo classmates** adds clearly labelled demo data so one person can show it.
 
 ## Whole interface in your language
 
@@ -100,12 +117,25 @@ question → [guardrails] → [semantic cache] → Chroma top-k (cosine, metadat
 ## Code map
 
 `client/src/Room.jsx` live class and guided demo · `crew/` crew panel and agent cards · `LineCrew.jsx` per-message agents · `MyDoubts.jsx` · `SourceViewer.jsx` · `i18n.jsx`
-`server/src/crew/` Conductor, agents, line crew · `server/src/rag/` ingest, book, guard, semcache, filters, agent2 · `server/src/qa.js` class answers · `server/src/ai.js` translation · `server/src/diagram.js` · `server/src/i18n.js`
+`client/src/Teacher.jsx` teacher view · `voice/crewCommand.js` · `room/roomSync.js` · `server/src/room.js` + `teacher.js` · `server/src/crew/` Conductor, agents, line crew · `server/src/rag/` ingest, book, guard, semcache, filters, agent2 · `server/src/qa.js` class answers · `server/src/ai.js` translation · `server/src/diagram.js` · `server/src/i18n.js`
 
 ## Tests
 
-`cd server && npm test`: grounded class Q&A, guardrails (injection, input, output), semantic cache, metadata filters, Language Agent validation, diagram validation, Conductor planning and homework-page parsing (30 tests).
+`cd server && npm test`: grounded class Q&A, crew-flow voice parsing, teacher-view rooms, guardrails (injection, input, output), semantic cache, metadata filters, Language Agent validation, diagram validation, Conductor planning and homework-page parsing (47 tests, including the voice-command parser, the teacher-view rooms and syllabus coverage).
 
-## Deploy (live link)
+## Deploy (optional live link)
 
-One Railway service: **New Project → Deploy from GitHub repo**; Railway uses the root `Dockerfile`. Add `GROQ_API_KEY` (and optionally `TAVILY_API_KEY`) under Variables, then **Generate Domain** (HTTPS is required for the microphone).
+The same single Docker image runs anywhere that runs containers. **Needs about 1 GB of RAM** (local embeddings + vector database) and **HTTPS** (browsers only allow the microphone on HTTPS or localhost).
+
+| Host | Steps |
+|---|---|
+| **Railway** | New Project → Deploy from GitHub repo (uses `Dockerfile` + `railway.json`) → Variables: `GROQ_API_KEY`, `TAVILY_API_KEY` → add a **Volume** mounted at `/app/chroma_data` → Settings → Networking → **Generate Domain** |
+| **Render** | New → Blueprint → pick this repo (uses `render.yaml`: Docker, 1 GB disk at `/app/chroma_data`, health check `/healthz`) → enter the two keys in the dashboard |
+| **Any VM / Fly.io / Cloud Run** | `docker compose up --build -d` behind an HTTPS reverse proxy; map the container port 4000 |
+
+- **Health check:** `GET /healthz` → `{"ok":true,"book":"ready"}` (works with no keys).
+- **Keys are optional:** with none set, the app starts and shows "AI key not set". Never commit keys; set them only in the host's dashboard.
+- **Persistence:** the vector index is rebuilt in about a minute if the volume is lost. Teacher-view rooms live in memory, so run **one instance** (no autoscaling).
+- **Check after deploy:** open the URL → main screen loads → *Start demo* → the header shows the book chip "Added".
+
+Full checklist: [`docs/HOSTING.md`](docs/HOSTING.md).

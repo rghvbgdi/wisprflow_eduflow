@@ -23,7 +23,7 @@ export function planCrew({ question, hasTranscript }) {
 
 const nowMs = () => Date.now();
 
-export async function runCrew({ question, lang = 'en', segments = [], nowT, emit = () => {} }) {
+export async function runCrew({ question, lang = 'en', segments = [], nowT, scope, emit = () => {} }) {
   const T0 = nowMs();
   const trace = [];
   const note = (agent, status, summary, ms, extra = {}) => { const row = { agent, status, summary, ms, ...extra }; trace.push(row); emit({ type: 'agent_done', ...row }); return row; };
@@ -52,7 +52,7 @@ export async function runCrew({ question, lang = 'en', segments = [], nowT, emit
   };
   const [cls, book] = await Promise.all([
     steps.class.run ? timed('class', () => runClass({ question, segments, nowT })) : null,
-    steps.book.run ? timed('book', () => runBook({ question })) : null,
+    steps.book.run ? timed('book', () => runBook({ question, scope })) : null,
   ]);
 
   // a vague question ("explain that"): the Class Agent asks one follow-up and the crew stops
@@ -85,7 +85,7 @@ export async function runCrew({ question, lang = 'en', segments = [], nowT, emit
   let vis = null;
   if (found) {
     [vis, lng] = await Promise.all([
-      steps.visual.run ? timed('visual', () => runVisual({ question, text: english })) : null,
+      steps.visual.run ? timed('visual', () => runVisual({ question, text: english, lang })) : null,
       steps.language.run ? timed('language', () => runLanguage({ question, text: english, citations, lang })) : null,
     ]);
   } else { note('language', 'skipped', 'No answer to explain', 0); }
@@ -97,7 +97,7 @@ export async function runCrew({ question, lang = 'en', segments = [], nowT, emit
     answer: found ? { english, text: lng?.data?.text && lng.status === 'ok' ? lng.data.text : english, language: lng?.status === 'ok' ? lng.data.language : 'English', translated: lng?.status === 'ok' } : null,
     diagram: vis?.data?.diagram || null,
     class: cls ? { found: classOk, time: c0?.time || null, segId: c0?.segId || null, text: cls.data.text, lines: (cls.data.lines || []).map((s) => ({ id: s.id, text: s.text })) } : null,
-    book: book ? { inBook: bookOk, via: book.data.via, cached: !!book.data.cached, citations: (book.data.citations || []).slice(0, 2), closest: book.data.closest || [] } : null,
+    book: book ? { inBook: bookOk, via: book.data.via, cached: !!book.data.cached, outsideToday: !!book.data.outsideToday, citations: (book.data.citations || []).slice(0, 2), closest: book.data.closest || [] } : null,
     trace, stats: { ms, agentsUsed: trace.filter((t) => t.status !== 'skipped').length, llmCalls: calls },
   };
   rlog('crew', 'final', { intent, found, ms, calls });

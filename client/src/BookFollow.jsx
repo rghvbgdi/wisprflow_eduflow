@@ -1,8 +1,7 @@
 import { t } from './i18n.jsx';
-import { useState } from 'react';
 import Icon from './Icon.jsx';
 import { mmss } from './ui.jsx';
-import { Highlighted, useOpenPage } from './SourceViewer.jsx';
+import { useOpenPage } from './SourceViewer.jsx';
 
 const where = (b) => `Ch ${b.chapterNumber}${b.section ? ` · ${b.sectionNumber} ${b.section}` : ` · ${b.chapter}`} · p. ${b.printedPage || b.page}`;
 /** Sidebar "Book" tab: everything the student looked up from the class so far. */

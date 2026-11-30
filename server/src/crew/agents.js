@@ -27,8 +27,8 @@ export async function runClass({ question, segments, nowT }) {
   };
 }
 
-export async function runBook({ question }) {
-  const r = await askGuarded({ question, lang: 'en' });
+export async function runBook({ question, scope }) {
+  const r = await askGuarded({ question, lang: 'en', scope });
   if (r.error) return { status: 'error', summary: r.message || 'Could not search the book', data: r };
   const c = r.citations?.[0];
   if (r.inBook && r.text) return { status: 'ok', summary: `Found it: ${c ? `Ch ${c.chapterNumber}${c.sectionNumber ? ` · §${c.sectionNumber}` : ''} · p. ${c.printedPage || c.page}` : 'in the book'}${r.cached ? ' (cached)' : ''}`, data: { ...r, calls: r.cached ? 0 : 1 } };
@@ -36,8 +36,8 @@ export async function runBook({ question }) {
   return { status: 'warn', summary: 'Not in the textbook', data: r };
 }
 
-export async function runVisual({ question, text }) {
-  const d = await makeDiagram({ text, context: [question], lang: 'en' });
+export async function runVisual({ question, text, lang = 'en' }) {
+  const d = await makeDiagram({ text, context: [question], lang });
   if (!d || d.type === 'none') return { status: 'warn', summary: d?.reason || 'Nothing to draw here', data: { diagram: null } };
   return { status: 'ok', summary: `Drew a ${String(d.type).replace('_', ' ')} diagram`, data: { diagram: d, calls: 1 } };
 }

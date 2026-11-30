@@ -3,6 +3,7 @@ import Icon from './Icon.jsx';
 import { get } from './api.js';
 import { SPEAKERS, TARGETS, speakerOf } from './langs.js';
 import { getSR } from './engine.js';
+import { setLang } from './room/roomSync.js';
 
 const TRY = { hinglish: '“तो बच्चों, force equals mass into acceleration”', en: '“Force equals mass into acceleration”', hi: '“बल बराबर द्रव्यमान गुणा त्वरण”' };
 
@@ -16,7 +17,7 @@ export default function Setup({ nav }) {
   useEffect(() => { get('/api/status').then((d) => setAi(d.ai.configured)).catch(() => setAi(false)); }, []);
 
   const usable = (t) => t.status === 'ready' || ai !== false;
-  const start = (tour) => nav(`/room?src=mic&from=${from}&to=${to}${tour ? '&tour=1' : ''}`);
+  const start = (tour) => { setLang(to); const room = `/room?src=mic&from=${from}&to=${to}${tour ? '&tour=1' : ''}`; nav(tour ? `/plan?guide=1&next=${encodeURIComponent(room)}` : room); }; // the guided demo starts with the teacher: textbook and today's topics
   const steps = ['Teacher speaks', 'Your language', 'Mic check'];
 
   return (

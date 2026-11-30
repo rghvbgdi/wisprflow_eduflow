@@ -26,7 +26,7 @@ const save = () => {
 export const cosine = (a, b) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i]; } return d / (Math.sqrt(x * y) || 1); };
 
 /** The identity an entry must share to be reused. */
-export const cacheKey = ({ docId, docVersion, filters, lang, mode = 'answer' }) => JSON.stringify({ docId, docVersion, filters: filters || null, lang, mode });
+export const cacheKey = ({ docId, docVersion, filters, scope = null, lang, mode = 'answer' }) => JSON.stringify({ docId, docVersion, filters: filters || null, scope, lang, mode });
 
 export async function cacheLookup(question, key, embed = (q) => getEmbeddings().embedQuery(q)) {
   if (!enabled()) return null;

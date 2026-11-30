@@ -5,7 +5,8 @@ import { hardTerms, lostNumbers, extractProtected, asciiDigits } from './terms.j
 import { GLOSSARY } from './seed.js';
 import { clip } from './util.js';
 
-export const LANG_NAMES = { en: 'English', hi: 'Hindi (Devanagari script)', mr: 'Marathi', bn: 'Bengali', ta: 'Tamil', te: 'Telugu', gu: 'Gujarati', kn: 'Kannada', ml: 'Malayalam', pa: 'Punjabi (Gurmukhi)' };
+// the script is part of the name on purpose: "Hindi" alone tends to come back romanised ("mujhe chahiye"), which is not Hindi
+export const LANG_NAMES = { en: 'English', hi: 'Hindi (Devanagari script)', mr: 'Marathi (Devanagari script)', bn: 'Bengali (Bengali script)', ta: 'Tamil (Tamil script)', te: 'Telugu (Telugu script)', gu: 'Gujarati (Gujarati script)', kn: 'Kannada (Kannada script)', ml: 'Malayalam (Malayalam script)', pa: 'Punjabi (Gurmukhi script)' };
 const SPEAKER = { hinglish: 'a mix of Hindi and English (code-switching inside sentences)', en: 'English (Indian accent)', hi: 'Hindi' };
 const okLangs = (to) => [...new Set((Array.isArray(to) ? to : [to]).filter((l) => LANG_NAMES[l]))].slice(0, 3);
 

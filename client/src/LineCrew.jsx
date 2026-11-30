@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { t } from './i18n.jsx';
+import { t, useUiLang } from './i18n.jsx';
 import Icon from './Icon.jsx';
 import { Highlighted, useOpenPage } from './SourceViewer.jsx';
 import WebConsent from './WebConsent.jsx';
@@ -14,6 +14,7 @@ export const canCrew = (s) => (s.status === 'done' || s.status === 'nokey') && S
  */
 export default function LineCrew({ seg, onAgent, ready, onOpenBook, onJump }) {
   const pv = useOpenPage();
+  const lang = useUiLang();
   const [menu, setMenu] = useState(false);
   const c = seg.crew;
   if (!canCrew(seg)) return null;
@@ -48,7 +49,7 @@ export default function LineCrew({ seg, onAgent, ready, onOpenBook, onJump }) {
       result = (
         <div className="lc quiet">
           <span className="find-state">{t('Book Agent')}: {t('not in your textbook')}</span>
-          <WebConsent question={seg.text} lang="en" intro={t('Search the web for this line?')} />
+          <WebConsent question={seg.text} lang={lang} intro={t('Search the web for this line?')} />
         </div>
       );
     } else {
@@ -56,6 +57,7 @@ export default function LineCrew({ seg, onAgent, ready, onOpenBook, onJump }) {
         <div className="lc done">
           <div className="lc-row">
             {b && <span className="lc-chip ok"><Icon name="book" size={11} /> {t('Book Agent')} · {where(b)}</span>}
+            {b && c.outsideToday && <span className="lc-chip warn">{t('Outside today’s topics')}</span>}
             {hw && <span className="lc-chip hw"><Icon name="check" size={11} /> {t('Notes Agent')} · {hw.question ? `Q${hw.question} · ` : ''}{t('Ch {n} exercises', { n: hw.chapter })} · p. {hw.questionPage || hw.exercisePage}</span>}
           </div>
           {hw && <p className="lc-hw">{hw.questionText ? `“${hw.questionText}…”` : t('Open the exercise page in your textbook.')}</p>}

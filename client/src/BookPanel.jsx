@@ -15,7 +15,7 @@ const SUGGEST = {
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 
 /** Student-side RAG: ask the bundled Class 9 Science textbook; if it isn't there, offer a web search (with permission). */
-export default function BookPanel({ lang, rec, whisperLang, beforeVoice, onAsked, compact }) {
+export default function BookPanel({ lang, rec, whisperLang, beforeVoice, onAsked, compact, scope }) {
   const [status, setStatus] = useState(null);
   const [items, setItems] = useState([]);
   const [text, setText] = useState('');
@@ -47,7 +47,7 @@ export default function BookPanel({ lang, rec, whisperLang, beforeVoice, onAsked
     const id = 'b' + Date.now().toString(36);
     setItems((xs) => [...xs, { id, q, phase: 'processing' }]);
     try {
-      const r = await post('/api/book/ask', { question: q, lang });
+      const r = await post('/api/book/ask', { question: q, lang, scope });
       patch(id, { phase: 'answered', r });
     } catch (e) {
       patch(id, { phase: 'error', err: e.data?.state?.message || e.data?.message || 'Could not reach the server. Please try again.' });
@@ -139,7 +139,7 @@ function BookCard({ item, lang, onWeb, onDecline, patchItem }) {
   if (r.inBook) {
     return (
       <div className="doubt ok" data-tour="book-answer">
-        <div className="d-head"><span className="d-tag ok">{t("From your book")}</span><span className="q">“{item.q}”</span></div>
+        <div className="d-head"><span className="d-tag ok">{t("From your book")}</span>{r.outsideToday && <span className="d-tag warn">{t('Outside today’s topics')}</span>}<span className="q">“{item.q}”</span></div>
         {r.text ? <AdaptBox item={item} lang={lang} patchItem={patchItem} /> : <p className="a-text muted">{r.note}</p>}
         {r.text && <button className="mini listen" onClick={() => speak(r.text, lang)} aria-label={t("Read this answer aloud")}><Icon name="volume" size={13} /> {t("Listen")}</button>}
         <Sources cites={r.citations || []} label={r.text ? 'Where this is in your book' : 'Most relevant passages'} />

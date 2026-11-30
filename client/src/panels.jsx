@@ -1,7 +1,6 @@
 import { t } from './i18n.jsx';
 import { useState } from 'react';
 import Icon from './Icon.jsx';
-import { post } from './api.js';
 import { speak } from './engine.js';
 import { mmss } from './ui.jsx';
 import { TYPE_LABEL, pick, NOTICE_LABEL } from './formula.js';
@@ -26,9 +25,6 @@ export function DoubtPanel({ live, held, onHold, onResume, doubts, onAsk, rec, w
   const send = (q) => { q = q.trim(); if (q) { setMicMsg(''); onAsk(q); setText(''); } };
   return (
     <div className="panel-body" data-tour="doubts">
-      {canHold && held && (
-        <div className="held-bar"><span><Icon name="mute" size={14} /> {t("Class mic off")}</span><button className="btn primary sm" onClick={onResume}><Icon name="mic" size={13} /> {t("Resume")}</button></div>
-      )}
       <div className="picker" data-tour="picker">
         <span className="lbl">{t('Pick an agent, then tap a message')}</span>
         <div className="picker-row">
@@ -40,6 +36,7 @@ export function DoubtPanel({ live, held, onHold, onResume, doubts, onAsk, rec, w
             </button>
           ))}
         </div>
+        <p className="picker-voice"><Icon name="mic" size={12} /> {t('Or say')}: <em>“{t('Book Agent, run on message 3')}”</em></p>
         {armed && <p className="picker-hint"><span className="live-dot" /> {t('{a} is ready. Tap a message on the left.', { a: t(LINE_AGENTS.find((x) => x.id === armed)?.name || '') })} <button className="link" onClick={() => onArm?.(armed)}>{t('Cancel')}</button></p>}
       </div>
       <form className="doubt-form" onSubmit={(e) => { e.preventDefault(); send(text); }}>

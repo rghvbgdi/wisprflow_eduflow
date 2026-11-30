@@ -31,7 +31,7 @@ export function Said({ text = '', terms = [] }) {
 }
 
 /* One sentence of the class: time | what was said | one column per chosen language. */
-export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash, onAgent, bookReady, onDraw, aiReady, onOpenBook, armed, onPick, onFlag, onJump }) {
+export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash, onAgent, bookReady, onDraw, aiReady, onOpenBook, armed, onPick, onFlag, onJump, index }) {
   const cell = (l) => {
     if (seg.status === 'pending') return <p className="shimmer">{t("Translating…")}</p>;
     if (seg.status === 'nokey') return <p className="muted small">{t("Translation needs the AI key (not set on this server).")}</p>;
@@ -42,7 +42,7 @@ export function Row({ seg, targets, audio, onLost, onRetry, onMark, flash, onAge
   const mine = targets[0];
   return (
     <article id={'seg-' + seg.id} className={'seg-row' + (flash ? ' flash' : '') + (seg.marked ? ' marked' : '') + (armed ? ' pickable' : '')} data-pick={armed ? t('Run {a} here', { a: t(armed) }) : undefined} onClick={armed && onPick ? (e) => { if (!e.target.closest('button,a,input')) onPick(seg); } : undefined} style={{ '--n': targets.length }}>
-      <div className="r-time">{mmss(seg.t)}{seg.marked && <span className="star-on" title={t("Marked important")}>★</span>}</div>
+      <div className="r-time">{index ? <span className="r-no" title={t('Message number, for voice commands')}>#{index}</span> : null}{mmss(seg.t)}{seg.marked && <span className="star-on" title={t("Marked important")}>★</span>}</div>
       <div className="r-said">
         {seg.notice && <span className={'flag-notice ' + seg.notice.type}><Icon name="book" size={11} /> {t(NOTICE_LABEL[seg.notice.type] || 'Note')}</span>}
         {seg.formula && <span className={'flag-formula ' + seg.formula.type}>∑ {t(seg.formula.type === 'example' ? 'Worked example' : seg.formula.type === 'rearranged' ? 'Formula rearranged' : seg.formula.type === 'unit' ? 'Units' : 'Formula')} · <code>{seg.formula.expr}</code></span>}

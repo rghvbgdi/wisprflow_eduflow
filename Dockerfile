@@ -19,4 +19,6 @@ COPY --from=client /client/dist ./public
 RUN node --no-warnings -e "import('@langchain/community/embeddings/huggingface_transformers').then(async m=>{await new m.HuggingFaceTransformersEmbeddings({model:'Xenova/all-MiniLM-L6-v2'}).embedQuery('warm up');console.log('embedding model cached')})" || echo "embedding model will be downloaded on first start"
 ENV NODE_ENV=production
 EXPOSE 4000
+# Hosts (and `docker compose ps`) can see whether the app is up. Start period covers the one-time textbook indexing.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "src/index.js"]
