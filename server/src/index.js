@@ -8,9 +8,15 @@ import { hasKey, models, transcribe } from './groq.js';
 import { answer } from './qa.js';
 import { translateBatch, defineTerm, simplify, recap, quiz } from './ai.js';
 import { isJunk, echoesPrompt } from './stt-filter.js';
-import { initBook, bookStatus, askBook, locateInBook, bookPage } from './rag/book.js';
+import { initBook, bookStatus, locateInBook, bookPage } from './rag/book.js';
 import { answerFromWeb, webAvailable, googleLink, warmUpWebSearch } from './rag/web.js';
-import { config as ragConfig } from './rag/config.js';
+import { config as ragConfig, BOOK } from './rag/config.js';
+const BOOK_ID = BOOK.id;
+import { askGuarded } from './rag/guarded.js';
+import { adaptAnswer } from './rag/agent2.js';
+import { runCrew } from './crew/conductor.js';
+import { runLineCrew } from './crew/line.js';
+import { translateUi } from './i18n.js';
 import { makeDiagram } from './diagram.js';
 import { seedLessons, GLOSSARY, SAMPLE_QUIZ } from './seed.js';
 
@@ -77,6 +83,31 @@ app.post('/api/stt', express.raw({ type: () => true, limit: '15mb' }), wrap(asyn
   }
 }));
 
+// The crew: a Conductor runs Class, Book, Visual and Language agents and streams progress as NDJSON (one JSON event per line).
+app.post('/api/crew/ask', async (req, res) => {
+  const segs = (Array.isArray(req.body?.segments) ? req.body.segments : []).slice(-400).map((s) => ({ ...s, t: Number(s.t) || 0, text: String(s.text || '') }));
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  const emit = (e) => { try { res.write(JSON.stringify(e) + '\n'); } catch {} };
+  try {
+    const r = await runCrew({ question: req.body?.question, lang: String(req.body?.lang || 'en'), segments: segs, nowT: typeof req.body?.nowT === 'number' ? req.body.nowT : undefined, emit });
+    if (r.error) emit({ type: 'final', ...r });
+  } catch (e) { console.warn('[crew] failed:', e.message); emit({ type: 'final', error: 'CREW_FAILED', message: 'The crew could not finish. Please try again.' }); }
+  res.end();
+});
+
+// The crew on one teacher line: Book Agent + Notes Agent (homework -> page number).
+app.post('/api/crew/line', wrap(async (req, res) => {
+  const text = String(req.body?.text || '');
+  if (text.trim().length < 12) return res.json({ book: null, verdict: null, homework: null, trace: [], short: true });
+  const f = req.body?.formula && typeof req.body.formula === 'object' ? { expr: String(req.body.formula.expr || ''), type: String(req.body.formula.type || ''), name: String(req.body.formula.name || '').slice(0, 80) } : null;
+  const r = await runLineCrew({ text, formula: f });
+  if (r.error === 'BOOK_NOT_READY') return res.status(503).json(r);
+  res.json(r);
+}));
+
 // Grounded Q&A over the transcript the browser sends.
 app.post('/api/ask', wrap(async (req, res) => {
   const segs = (Array.isArray(req.body?.segments) ? req.body.segments : []).slice(-400).map((s) => ({ ...s, t: Number(s.t) || 0, text: String(s.text || '') }));
@@ -119,8 +150,20 @@ app.post('/api/diagram', wrap(async (req, res) => {
   catch (e) { console.warn('[ai] diagram failed:', e.status || e.message); res.status(502).json({ error: 'AI_UNAVAILABLE' }); }
 }));
 
+// Interface translation (everything on screen except the teacher's words follows the student's language).
+app.post('/api/i18n', wrap(async (req, res) => {
+  res.json({ map: await translateUi({ lang: String(req.body?.lang || ''), strings: req.body?.strings }) });
+}));
+
 /* ---------------- Ask the book (RAG over the bundled science textbook) ---------------- */
 app.get('/api/book/status', (_req, res) => res.json({ ...bookStatus(), ai: hasKey(), web: webAvailable() }));
+
+// The library: every textbook the app can search. Today one book is bundled; the shape is a list so more can be added.
+app.get('/api/books', (_req, res) => {
+  const st = bookStatus();
+  const c = ragConfig();
+  res.json({ books: c.pdfPath ? [{ id: BOOK_ID, title: st.title, status: st.status, pages: st.pages || 0, passages: st.chunks || 0, pdf: '/api/book/pdf' }] : [], ai: hasKey(), web: webAvailable() });
+});
 
 app.get('/api/book/pdf', (_req, res) => {
   const f = ragConfig().pdfPath;
@@ -144,10 +187,19 @@ app.get('/api/book/page/:n', wrap(async (req, res) => {
 }));
 
 app.post('/api/book/ask', wrap(async (req, res) => {
-  const r = await askBook({ question: req.body?.question, lang: String(req.body?.lang || 'en') });
-  if (r.error === 'EMPTY') return res.status(400).json(r);
+  const r = await askGuarded({ question: req.body?.question, lang: String(req.body?.lang || 'en'), filters: req.body?.filters });
   if (r.error === 'BOOK_NOT_READY') return res.status(503).json(r);
+  if (r.error) return res.status(400).json(r);
   res.json({ ...r, web: webAvailable(), searchLink: r.inBook === false ? googleLink(req.body?.question || '') : undefined });
+}));
+
+// Agent 2 (optional, student-triggered): translate/explain Agent 1's finished answer. No retrieval, no new facts.
+app.post('/api/book/adapt', wrap(async (req, res) => {
+  const r = await adaptAnswer({ question: req.body?.question, answer: req.body?.answer, citations: req.body?.citations, language: req.body?.language });
+  if (r.error === 'KEY_NOT_SET') return res.status(503).json(r);
+  if (r.error === 'AI_UNAVAILABLE' || r.error === 'VALIDATION_FAILED') return res.status(502).json(r);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
 }));
 
 // The web is searched ONLY when the student has said yes: the request must carry consent: true.

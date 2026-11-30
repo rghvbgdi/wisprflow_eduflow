@@ -1,3 +1,4 @@
+import { t } from './i18n.jsx';
 import { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 
@@ -126,7 +127,7 @@ export function DiagramCard({ d, time, onClose, big }) {
       <figcaption className="dg-head"><span><Icon name="sparkle" size={13} /> {d.title || 'Diagram'}</span>{time && <em>drawn from {time}</em>}</figcaption>
       <div className="dg-art"><DiagramSvg d={d} /></div>
       {d.caption && <p className="dg-cap">{d.caption}</p>}
-      {onClose && <button className="mini" onClick={onClose}>Hide</button>}
+      {onClose && <button className="mini" onClick={onClose}>{t("Hide")}</button>}
     </figure>
   );
 }
@@ -143,14 +144,14 @@ export function LineDiagram({ seg, onDraw, ready, time }) {
   const g = seg.diagram;
   if (!g) {
     if (!onDraw || String(seg.text || '').trim().length < 15) return null;
-    return <button className="find-btn draw" onClick={() => onDraw(seg)} disabled={!ready} title={ready ? 'Turn this line into a diagram' : 'Needs the AI key'}><Icon name="sparkle" size={12} /> Draw this</button>;
+    return <button className="find-btn draw" onClick={() => onDraw(seg)} disabled={!ready} title={ready ? 'Turn this line into a diagram' : 'Needs the AI key'}><Icon name="sparkle" size={12} /> {t("Draw this")}</button>;
   }
-  if (g === 'loading') return <span className="find-state"><span className="dots"><i /><i /><i /></span> Drawing…</span>;
-  if (g.error) return <span className="find-state">{g.error} · <button className="link" onClick={() => onDraw(seg)}>try again</button></span>;
-  if (g.type === 'none') return <span className="find-state" title={g.reason}>Nothing to draw here · <span className="muted">{g.reason}</span></span>;
+  if (g === 'loading') return <span className="find-state"><span className="dots"><i /><i /><i /></span> {t("Drawing…")}</span>;
+  if (g.error) return <span className="find-state">{g.error} · <button className="link" onClick={() => onDraw(seg)}>{t("try again")}</button></span>;
+  if (g.type === 'none') return <span className="find-state" title={g.reason}>{t("Nothing to draw here ·")} <span className="muted">{g.reason}</span></span>;
   return (
     <>
-      <div className="line-dg" onClick={() => setBig(true)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setBig(true)} title="Tap to enlarge"><DiagramCard d={g} time={time} /></div>
+      <div className="line-dg" onClick={() => setBig(true)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setBig(true)} title={t("Tap to enlarge")}><DiagramCard d={g} time={time} /></div>
       {big && <div className="viewer-back" onMouseDown={(e) => e.target === e.currentTarget && setBig(false)}><div className="dg-modal"><DiagramCard big d={g} time={time} onClose={() => setBig(false)} /></div></div>}
     </>
   );

@@ -4,6 +4,7 @@ import Setup from './Setup.jsx';
 import Room from './Room.jsx';
 import Lessons, { LessonPage } from './Lessons.jsx';
 import Icon from './Icon.jsx';
+import { I18nProvider } from './i18n.jsx';
 
 function parse() {
   const h = window.location.hash.replace(/^#/, '') || '/';
@@ -28,12 +29,12 @@ export default function App() {
   else if (path.startsWith('/lessons')) view = <Lessons nav={nav} />;
   else view = <Landing nav={nav} />;
   return (
-    <>
+    <I18nProvider>
       <nav className="topbar">
         <a href="#/" className="brand"><span className="logo" aria-hidden /> EduFlow</a>
         <a href="#/lessons" className="toplink"><Icon name="book" size={15} /> Saved lessons</a>
       </nav>
       {view}
-    </>
+    </I18nProvider>
   );
 }

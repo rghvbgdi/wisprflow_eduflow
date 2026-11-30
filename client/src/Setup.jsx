@@ -6,19 +6,18 @@ import { getSR, srSupported } from './engine.js';
 
 const TRY = { hinglish: '“तो बच्चों, force equals mass into acceleration”', en: '“Force equals mass into acceleration”', hi: '“बल बराबर द्रव्यमान गुणा त्वरण”' };
 
-/** Four quick steps: where, teacher's language, your language, mic check. Then the class starts. */
+/** Three quick steps: teacher's language, your language, mic check. The recommended choices are preselected for the best demo. */
 export default function Setup({ nav }) {
   const [step, setStep] = useState(0);
-  const [mode, setMode] = useState('offline');
-  const [source, setSource] = useState('mic');
+  const [more, setMore] = useState(false); // other options stay tucked away: the demo works best with the recommended choices
   const [from, setFrom] = useState('hinglish');
-  const [to, setTo] = useState('hi');
+  const [to, setTo] = useState('en');
   const [ai, setAi] = useState(null);
   useEffect(() => { get('/api/status').then((d) => setAi(d.ai.configured)).catch(() => setAi(false)); }, []);
 
   const usable = (t) => t.status === 'ready' || ai !== false;
-  const start = (tour) => nav(`/room?mode=${mode}&src=${source}&from=${from}&to=${to}${tour ? '&tour=1' : ''}`);
-  const steps = ['Your class', 'Teacher speaks', 'Your language', 'Mic check'];
+  const start = (tour) => nav(`/room?src=mic&from=${from}&to=${to}${tour ? '&tour=1' : ''}`);
+  const steps = ['Teacher speaks', 'Your language', 'Mic check'];
 
   return (
     <main className="setup-page">
@@ -30,74 +29,46 @@ export default function Setup({ nav }) {
 
         {step === 0 && (
           <section className="wiz-body">
-            <h1>Where is your class?</h1>
-            <div className="big-opts">
-              <button className={'bopt' + (mode === 'offline' ? ' on' : '')} onClick={() => { setMode('offline'); setSource('mic'); }}>
-                <span className="b-ic"><Icon name="school" size={26} /></span><b>Offline class <em className="rec">Built for this</em></b>
-                <span>You are in the classroom. Keep your phone or laptop near the teacher.</span>
-              </button>
-              <button className={'bopt' + (mode === 'online' ? ' on' : '')} onClick={() => { setMode('online'); setSource(ai === false ? 'mic' : 'tab'); }}>
-                <span className="b-ic"><Icon name="laptop" size={26} /></span><b>Online class</b>
-                <span>Meet, Zoom or YouTube in this browser. We listen to the tab.</span>
-              </button>
-            </div>
-            {mode === 'online' && (
-              <div className="sub-opts">
-                <p className="lbl">How should we hear it?</p>
-                <div className="seg-ctl">
-                  <button className={source === 'tab' ? 'on' : ''} disabled={ai === false} onClick={() => setSource('tab')}><Icon name="laptop" size={14} /> Share the class tab{ai === false ? ' (needs AI key)' : ''}</button>
-                  <button className={source === 'mic' ? 'on' : ''} onClick={() => setSource('mic')}><Icon name="mic" size={14} /> Microphone</button>
-                </div>
+            <h1>What will the teacher speak?</h1>
+            <p className="wiz-sub">For the best demo, keep the first option: your teacher speaks Hindi and English together.</p>
+            <button className={'hero-opt' + (from === 'hinglish' ? ' on' : '')} onClick={() => setFrom('hinglish')}>
+              <span className="ho-badge"><Icon name="sparkle" size={12} /> Best use case</span>
+              <b>Hindi + English</b><span>Mixed in one sentence, like most Indian classes. This is what EduFlow is built for.</span>
+            </button>
+            {!more ? <button className="link" onClick={() => setMore(true)}>Other options</button> : (
+              <div className="big-opts three">
+                {SPEAKERS.filter((x) => x.code !== 'hinglish').map((x) => (
+                  <button key={x.code} className={'bopt' + (from === x.code ? ' on' : '')} onClick={() => setFrom(x.code)}><b>{x.label}</b><span>{x.sub}</span></button>
+                ))}
               </div>
             )}
-            <button className="btn primary xl" onClick={() => setStep(1)}>Continue <Icon name="arrow" size={16} /></button>
+            <button className="btn primary xl" onClick={() => { setStep(1); setMore(false); }}>Continue <Icon name="arrow" size={16} /></button>
           </section>
         )}
 
         {step === 1 && (
           <section className="wiz-body">
-            <h1>What will the teacher speak?</h1>
-            <div className="big-opts three">
-              {SPEAKERS.map((s) => (
-                <button key={s.code} className={'bopt' + (from === s.code ? ' on' : '')} onClick={() => setFrom(s.code)}>
-                  <b>{s.label}</b><span>{s.sub}</span>
-                </button>
-              ))}
-            </div>
+            <h1>Which language do you want to read it in?</h1>
+            <p className="wiz-sub">Choose English for best results. You will see the teacher’s Hindi + English side by side with a clear English version.</p>
+            <button className={'hero-opt' + (to === 'en' ? ' on' : '')} onClick={() => setTo('en')} aria-pressed={to === 'en'}>
+              <span className="ho-badge"><Icon name="check" size={12} /> Recommended · for English, for best results</span>
+              <b>English</b><span>Tested end to end with Hindi + English teaching.</span>
+            </button>
+            {!more ? <button className="link" onClick={() => setMore(true)}>More languages</button> : (
+              <div className="opts langs">
+                {TARGETS.filter((x) => x.code !== 'en').map((x) => (
+                  <button key={x.code} className={'opt lang' + (to === x.code ? ' on' : '')} disabled={!usable(x)} onClick={() => setTo(x.code)} aria-pressed={to === x.code}>
+                    <b>{x.label}</b>
+                    <span>{!usable(x) ? 'Needs AI key' : x.status === 'beta' ? `${x.name} · beta` : x.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <button className="btn primary xl" onClick={() => setStep(2)}>Continue <Icon name="arrow" size={16} /></button>
           </section>
         )}
 
-        {step === 2 && (
-          <section className="wiz-body">
-            <h1>Which language do you understand best?</h1>
-            <p className="wiz-sub">Everything the teacher says will appear in this language.</p>
-            <div className="opts langs">
-              {TARGETS.map((t) => (
-                <button key={t.code} className={'opt lang' + (to === t.code ? ' on' : '')} disabled={!usable(t)} onClick={() => setTo(t.code)} aria-pressed={to === t.code}>
-                  <b>{t.label}</b>
-                  <span>{!usable(t) ? 'Needs AI key' : t.status === 'beta' ? `${t.name} · beta` : t.name}</span>
-                </button>
-              ))}
-            </div>
-            <p className="hint">Hindi and English are tested end to end. Languages marked “beta” use AI translation that has not been evaluated yet.</p>
-            <button className="btn primary xl" onClick={() => setStep(3)}>Continue <Icon name="arrow" size={16} /></button>
-          </section>
-        )}
-
-        {step === 3 && (source === 'tab'
-          ? (
-            <section className="wiz-body">
-              <h1>You will share the class tab</h1>
-              <ol className="howto left">
-                <li><span className="n">1</span><div><b>Open your class</b><span>Meet, Zoom (in the browser) or YouTube, in another tab of this browser.</span></div></li>
-                <li><span className="n">2</span><div><b>Press Start, pick that tab</b><span>Switch on <b>“Share tab audio”</b> in the picker.</span></div></li>
-                <li><span className="n">3</span><div><b>Text appears every few seconds</b><span>Then translations, formulas and doubts work as usual.</span></div></li>
-              </ol>
-              <div className="wiz-go"><button className="btn primary xl" onClick={() => start(true)}><Icon name="sparkle" size={16} /> Start the guided class</button><button className="link" onClick={() => start(false)}>Skip the guide, go to my class</button></div>
-            </section>
-          )
-          : <MicCheck speaker={speakerOf(from)} onStart={start} />)}
+        {step === 2 && <MicCheck speaker={speakerOf(from)} onStart={start} />}
       </div>
     </main>
   );

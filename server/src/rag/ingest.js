@@ -6,14 +6,14 @@ import { PDFLoader } from '@langchain/community/document_loaders/fs/pdf';
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import { Chroma } from '@langchain/community/vectorstores/chroma';
 import { ChromaClient } from 'chromadb';
-import { config } from './config.js';
+import { config, BOOK } from './config.js';
 import { getEmbeddings } from './embeddings.js';
 import { cleanPageText, assignChapters, parseToc, detectOffset, printedPage, findSections } from './pages.js';
 
 export const fingerprint = (file) => {
   const h = crypto.createHash('sha1');
   h.update(fs.readFileSync(file));
-  h.update(`|sections-v1|${config().chunkSize}|${config().chunkOverlap}|${config().embeddingModel}`);
+  h.update(`|meta-v2|${config().chunkSize}|${config().chunkOverlap}|${config().embeddingModel}`);
   return h.digest('hex').slice(0, 16);
 };
 
@@ -46,7 +46,9 @@ export async function loadChunks() {
       const here = [...heads].filter((h) => h.off <= (at < 0 ? 0 : at) + 160).pop();
       const sec = here || carry;
       if (text.trim().length < 60) return;
-      chunks.push({ id: `p${p.page}-${i}`, pageContent: text, metadata: { page: p.page, printedPage: printedPage(p.page, offset) ?? 0, chapterNumber: p.chapter.number, chapter: p.chapter.title, section: sec ? sec.title : '', sectionNumber: sec ? sec.num : '', book: 'class9-science' } });
+      chunks.push({ id: `p${p.page}-${i}`, pageContent: text, metadata: { page: p.page, printedPage: printedPage(p.page, offset) ?? 0, chapterNumber: p.chapter.number, chapter: p.chapter.title, section: sec ? sec.title : '', sectionNumber: sec ? sec.num : '', book: 'class9-science',
+        // identity + hierarchy: document > chapter > section > page (parent) > chunk
+        docId: BOOK.id, docName: BOOK.title, chunkId: `p${p.page}-${i}`, parentId: `${BOOK.id}:p${p.page}`, chunkType: /^\s*(fig(ure)?\.?|table)\s*\d/i.test(text) ? 'caption' : 'text' } });
     });
     if (heads.length) carry = heads[heads.length - 1];
   }
