@@ -14,15 +14,16 @@ h1{font-size:1.5em;line-height:1.2;margin:.5em 0 .3em;letter-spacing:-.02em} h2{
 .scene{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin:12px 0}
 .scene header{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap} .t{font:700 .78em ui-monospace,Menlo,monospace;background:var(--acc);color:#fff;padding:2px 10px;border-radius:999px} .t i{font-style:normal;opacity:.7;margin:0 3px}
 .do{font-size:.78em;color:var(--mut);margin:.6em 0 .3em} .say{margin:.3em 0 0;font-size:1em}
+.teach{margin:.5em 0;padding:10px 12px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600} .teach span{display:block;font-size:.68em;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
 .do span,.say span{display:block;font-size:.72em;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
 dt{font-weight:700;margin-top:.9em} dd{margin:.1em 0 0;color:var(--mut);font-size:.88em}
 pre,.box{white-space:pre-wrap;word-wrap:break-word;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font:inherit;font-size:.9em;margin:.5em 0}
 ul.check{list-style:none;padding:0} ul.check li{padding:10px 14px;margin:6px 0;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:.92em} ul.check input{margin-right:10px;transform:scale(1.3)}
 .tags{color:var(--acc);font-size:.85em}
 </style></head><body><main>
-<div class="bar"><b>EduFlow demo script · ~322 words ≈ 2:45</b><button onclick="z(-1)">A−</button><button onclick="z(1)">A+</button></div>
+<div class="bar"><b>EduFlow demo script · target 2:30</b><button onclick="z(-1)">A−</button><button onclick="z(1)">A+</button></div>
 <h1>EduFlow: a multi-agent, RAG-powered classroom companion for India (Inclusive Education) · Wispr Flow × Scaler Round 2</h1>
-<p class="meta">Read it aloud at a calm pace (about 150 words a minute). Limit: 3:00. Record on the live link or <code>docker compose up</code> with both keys set.</p>
+<p class="meta">You speak the purple teacher lines live; the app buffers a few seconds while it translates, and that is when you narrate. Narration is about 261 words (≈ 1:50) plus about 25 seconds of teacher lines and a little screen time = 2:30. Limit: 3:00. Record on the live link or <code>docker compose up</code> with both keys set.</p>
 
 <h2>30-second pitch</h2>
 <p class="pitch">When a teacher mixes Hindi and English, students lose the class. EduFlow follows the class live in the student's language, and a crew of specialist AI agents works over the NCERT textbook through a RAG pipeline (LangChain + Chroma): finding the page, drawing the problem, explaining it simply, catching homework. Guardrails, a semantic cache and an optional MCP web search keep it safe and cheap. The teacher sees what confused the class, live. One command, no keys needed.</p>
@@ -30,27 +31,51 @@ ul.check{list-style:none;padding:0} ul.check li{padding:10px 14px;margin:6px 0;b
 <h2>Scene-by-scene script</h2>
 <article class="scene"><header><span class="t">0:00<i>–</i>0:12</span><b>1. Hook</b></header>
 <p class="do"><span>On screen</span>Home page: pitch cards, “Meet the crew”</p>
-<p class="say"><span>Say</span>In Indian classrooms the teacher mixes Hindi and English in one sentence, and students lose the class. EduFlow is a voice-first classroom companion. It follows the class live, and a crew of AI agents works on the textbook, only when the student asks.</p></article><article class="scene"><header><span class="t">0:12<i>–</i>0:28</span><b>2. Teacher side: the textbook and today&#x27;s topics</b></header>
-<p class="do"><span>On screen</span>Start demo → setup (Hindi + English, English) → teacher page: large NCERT cover, “Textbook uploaded and indexed”, syllabus map → pick Chapter 9: 9.2, 9.3 → Start class</p>
-<p class="say"><span>Say</span>The demo starts with the teacher. The NCERT Science textbook is indexed into a Chroma vector database by a retrieval-augmented generation pipeline, RAG, built with LangChain and local embeddings. The teacher picks today&#x27;s topics, and every student&#x27;s agents search those first.</p></article><article class="scene"><header><span class="t">0:28<i>–</i>0:55</span><b>3. One message, several features (Stage 1)</b></header>
-<p class="do"><span>On screen</span>Say the line with F = m × a. Show Hindi/English colouring and translation. Formulas tab. Call crew → Book Agent → See page (big page viewer)</p>
-<p class="say"><span>Say</span>One sentence: transcribed live, translated, and the formula pinned. The student calls the crew and chooses the Book Agent. Semantic retrieval returns the chapter, section, page and passage, and opens the real page with its diagrams.</p></article><article class="scene"><header><span class="t">0:55<i>–</i>1:22</span><b>4. Multi-agent orchestration on one problem (Stage 2)</b></header>
-<p class="do"><span>On screen</span>Say the cabinet question. Call crew → Book Agent, → Visual Agent (diagram), → Language Agent (“I&#x27;m lost”)</p>
-<p class="say"><span>Say</span>This is multi-agent orchestration. A real exercise: a 200 newton force pulls a cabinet. The Book Agent finds it on page 128. The Visual Agent draws a validated force diagram, and never a number the teacher did not say. The Language Agent explains it simply. Three specialist agents, one message.</p></article><article class="scene"><header><span class="t">1:22<i>–</i>1:42</span><b>5. Homework, page number and a doubt (Stage 3)</b></header>
-<p class="do"><span>On screen</span>Say the homework line → Notes tab shows page 44 → Doubts tab: ⚑ Doubt with the page already filled</p>
-<p class="say"><span>Say</span>Homework said out loud is caught automatically, and the index resolves it to page forty-four. The student can save any message as a doubt, with the book page, for the teacher.</p></article><article class="scene"><header><span class="t">1:42<i>–</i>1:58</span><b>6. Safe, optional web search over MCP (Stage 4)</b></header>
-<p class="do"><span>On screen</span>Crew tab: “Who wrote Julius Caesar?” → not in class or book → Yes, search the web</p>
-<p class="say"><span>Say</span>Not in the class or the book? The crew does not guess. It asks permission, then searches the web through Tavily over the Model Context Protocol. Guardrails block prompt injection, and a semantic cache avoids repeated model calls.</p></article><article class="scene"><header><span class="t">1:58<i>–</i>2:12</span><b>7. Syllabus coverage (Stage 5)</b></header>
-<p class="do"><span>On screen</span>Syllabus tab → Check coverage → covered / touched / not covered + catch-up list</p>
-<p class="say"><span>Say</span>Every teacher line is matched to a book section with embeddings. We show what was covered, what was missed, and what to catch up on, with pages.</p></article><article class="scene"><header><span class="t">2:12<i>–</i>2:30</span><b>8. Teacher view and revision kit</b></header>
-<p class="do"><span>On screen</span>Teacher view (second tab): “3 students stuck”, How could I re-explain? Then End class → Next through recap, formula sheet, homework, quiz</p>
-<p class="say"><span>Say</span>The teacher sees, live, which sentences confused the class, grouped across students and languages, with a grounded way to re-explain. After class: recap, formula sheet, homework and a practice quiz.</p></article><article class="scene"><header><span class="t">2:30<i>–</i>2:45</span><b>9. Close</b></header>
-<p class="do"><span>On screen</span>Switch interface to Hindi or Telugu (everything changes), then the home page</p>
-<p class="say"><span>Say</span>The whole interface follows the student&#x27;s language. One docker compose command, no keys needed, and graceful fallbacks if any AI service fails. One teacher, every language.</p></article>
+
+<p class="say"><span>Narrate while it processes</span>In Indian classrooms the teacher mixes Hindi and English in one sentence, and students lose the class. EduFlow follows the class live, and a crew of AI agents works on the textbook, only when the student asks.</p></article><article class="scene"><header><span class="t">0:12<i>–</i>0:25</span><b>2. Teacher plan</b></header>
+<p class="do"><span>On screen</span>Start demo → setup (Hindi + English, English) → large NCERT cover → Chapter 9 → tap 9.2 and 9.3 → Start class</p>
+
+<p class="say"><span>Narrate while it processes</span>The teacher uploads the NCERT textbook, indexed by a RAG pipeline into a Chroma vector database, and picks today&#x27;s topics. Every student&#x27;s agents search those first.</p></article><article class="scene"><header><span class="t">0:25<i>–</i>0:55</span><b>3. Live translation + Book Agent (Stage 1)</b></header>
+<p class="do"><span>On screen</span>Tap the mic and speak the line. While it processes: show the live words, the translation, the Formulas tab. Then Call crew → Book Agent → See page</p>
+<p class="teach"><span>You speak as the teacher (live)</span>आज हम Newton&#x27;s law of motion पढ़ेंगे, F equals m into a.</p>
+<p class="say"><span>Narrate while it processes</span>Watch the live words appear, then the translation. The formula is pinned with symbols and units. Now the student calls the crew and picks the Book Agent. Semantic retrieval finds the chapter, section and page, and opens the real page with diagrams.</p></article><article class="scene"><header><span class="t">0:55<i>–</i>1:25</span><b>4. Multi-agent orchestration (Stage 2)</b></header>
+<p class="do"><span>On screen</span>Speak the question. While it processes: Call crew → Book Agent, then → Visual Agent, then → Language Agent</p>
+<p class="teach"><span>You speak as the teacher (live)</span>Using a horizontal force of 200 N, we pull a wooden cabinet at constant velocity. What is the friction force?</p>
+<p class="say"><span>Narrate while it processes</span>This is multi-agent orchestration on one message. The Book Agent finds this exact exercise, page 128. The Visual Agent draws a validated force diagram, never a number the teacher did not say. The Language Agent explains it simply in my language.</p></article><article class="scene"><header><span class="t">1:25<i>–</i>1:42</span><b>5. Homework → page → doubt (Stage 3)</b></header>
+<p class="do"><span>On screen</span>Speak the line. Notes tab shows page 44. Call crew → Book Agent. Tap ⚑ Doubt (page is pre-filled)</p>
+<p class="teach"><span>You speak as the teacher (live)</span>Chapter 3 exercise का question 10 homework है।</p>
+<p class="say"><span>Narrate while it processes</span>Homework said out loud is caught automatically, and the index resolves it to page forty-four. I save it as a doubt, with the book page, for the teacher.</p></article><article class="scene"><header><span class="t">1:42<i>–</i>1:57</span><b>6. Beyond the book + MCP (Stage 4)</b></header>
+<p class="do"><span>On screen</span>Crew tab: tap the mic inside the ask box and say the question. Crew says not covered → Yes, search the web</p>
+<p class="teach"><span>You speak as the teacher (live)</span>Who wrote Julius Caesar?</p>
+<p class="say"><span>Narrate while it processes</span>Not in the class or the book, so the crew does not guess. It asks permission, then searches over the Model Context Protocol. Guardrails block prompt injection, and a semantic cache saves repeated calls.</p></article><article class="scene"><header><span class="t">1:57<i>–</i>2:10</span><b>7. Syllabus coverage (Stage 5)</b></header>
+<p class="do"><span>On screen</span>Syllabus tab → Check coverage</p>
+
+<p class="say"><span>Narrate while it processes</span>Every line I said is matched to a book section with embeddings. Covered, missed, and a catch-up list with pages.</p></article><article class="scene"><header><span class="t">2:10<i>–</i>2:30</span><b>8. Teacher view, close</b></header>
+<p class="do"><span>On screen</span>Switch to Teacher view tab: “students stuck” (demo classmates) → How could I re-explain? Then End class → Next once or twice → home</p>
+
+<p class="say"><span>Narrate while it processes</span>The teacher sees, live, which sentences confused the class, with a grounded way to re-explain. After class: recap, formula sheet, homework and a quiz. One docker command, no keys. One teacher, every language.</p></article>
+
+<h2>If you run long (cut in this order)</h2>
+<ul class="check"><li>1. Drop scene 7 (coverage), saves 13 s</li><li>2. Shorten scene 6 to the question and “Yes, search the web”, saves 8 s</li><li>3. Skip the doubt tap in scene 5, saves 6 s</li></ul>
+<p class="meta">Tip: do a dry run first so answers are cached and buffering is only 1 to 3 seconds. Never stay silent while it loads: narrate.</p>
 
 <h2>Full transcript (paste into the video's description / captions)</h2>
 <div class="bar" style="position:static"><b></b><button onclick="cp('tr')">Copy transcript</button></div>
-<pre id="tr">In Indian classrooms the teacher mixes Hindi and English in one sentence, and students lose the class. EduFlow is a voice-first classroom companion. It follows the class live, and a crew of AI agents works on the textbook, only when the student asks. The demo starts with the teacher. The NCERT Science textbook is indexed into a Chroma vector database by a retrieval-augmented generation pipeline, RAG, built with LangChain and local embeddings. The teacher picks today&#x27;s topics, and every student&#x27;s agents search those first. One sentence: transcribed live, translated, and the formula pinned. The student calls the crew and chooses the Book Agent. Semantic retrieval returns the chapter, section, page and passage, and opens the real page with its diagrams. This is multi-agent orchestration. A real exercise: a 200 newton force pulls a cabinet. The Book Agent finds it on page 128. The Visual Agent draws a validated force diagram, and never a number the teacher did not say. The Language Agent explains it simply. Three specialist agents, one message. Homework said out loud is caught automatically, and the index resolves it to page forty-four. The student can save any message as a doubt, with the book page, for the teacher. Not in the class or the book? The crew does not guess. It asks permission, then searches the web through Tavily over the Model Context Protocol. Guardrails block prompt injection, and a semantic cache avoids repeated model calls. Every teacher line is matched to a book section with embeddings. We show what was covered, what was missed, and what to catch up on, with pages. The teacher sees, live, which sentences confused the class, grouped across students and languages, with a grounded way to re-explain. After class: recap, formula sheet, homework and a practice quiz. The whole interface follows the student&#x27;s language. One docker compose command, no keys needed, and graceful fallbacks if any AI service fails. One teacher, every language.</pre>
+<pre id="tr">In Indian classrooms the teacher mixes Hindi and English in one sentence, and students lose the class. EduFlow follows the class live, and a crew of AI agents works on the textbook, only when the student asks.
+
+The teacher uploads the NCERT textbook, indexed by a RAG pipeline into a Chroma vector database, and picks today&#x27;s topics. Every student&#x27;s agents search those first.
+
+[Teacher says: आज हम Newton&#x27;s law of motion पढ़ेंगे, F equals m into a.] Watch the live words appear, then the translation. The formula is pinned with symbols and units. Now the student calls the crew and picks the Book Agent. Semantic retrieval finds the chapter, section and page, and opens the real page with diagrams.
+
+[Teacher says: Using a horizontal force of 200 N, we pull a wooden cabinet at constant velocity. What is the friction force?] This is multi-agent orchestration on one message. The Book Agent finds this exact exercise, page 128. The Visual Agent draws a validated force diagram, never a number the teacher did not say. The Language Agent explains it simply in my language.
+
+[Teacher says: Chapter 3 exercise का question 10 homework है।] Homework said out loud is caught automatically, and the index resolves it to page forty-four. I save it as a doubt, with the book page, for the teacher.
+
+[Teacher says: Who wrote Julius Caesar?] Not in the class or the book, so the crew does not guess. It asks permission, then searches over the Model Context Protocol. Guardrails block prompt injection, and a semantic cache saves repeated calls.
+
+Every line I said is matched to a book section with embeddings. Covered, missed, and a catch-up list with pages.
+
+The teacher sees, live, which sentences confused the class, with a grounded way to re-explain. After class: recap, formula sheet, homework and a quiz. One docker command, no keys. One teacher, every language.</pre>
 
 <h2>YouTube title and description</h2>
 <div class="bar" style="position:static"><b></b><button onclick="cp('ds')">Copy description</button></div>
