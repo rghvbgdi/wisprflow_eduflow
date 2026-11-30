@@ -155,7 +155,7 @@ export default function Room({ query, nav }) {
   const resumeAfterVoice = useRef(false);
   const toastTimer = useRef(null);
   const syncTimers = useRef({});
-  const showToast = (msg, kind = 'ok') => { setToast({ msg, kind }); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 4200); };
+  const showToast = (msg, kind = 'ok', undo) => { setToast({ msg, kind, undo }); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), undo ? 7000 : 4200); };
   const [gpos, setGpos] = useState(() => { try { return JSON.parse(localStorage.getItem('eduflow.guide.pos') || 'null'); } catch { return null; } });
   const drag = useRef(null);
   const pv = useOpenPage();
@@ -272,6 +272,16 @@ export default function Room({ query, nav }) {
       setSegments((ss) => ss.map((x) => (x.flag?.sent && !x.flag.resolved && done.has(doubtId(lessonId.current, x)) ? { ...x, flag: { ...x.flag, resolved: true } } : x)));
     }, setRoomLink);
   }, [classCode]);
+  // delete one message (and everything attached to it); Undo puts it back where it was
+  function deleteSeg(seg) {
+    const gone = segsRef.current.find((x) => x.id === seg.id);
+    if (!gone) return;
+    queue.current = queue.current.filter((q) => q.id !== seg.id); // a pending translation is dropped too
+    if (gone.flag?.sent) retractDoubt(classCode, lessonId.current, gone).catch(() => {}); // it also leaves the teacher's view
+    setSegments((ss) => ss.filter((x) => x.id !== seg.id));
+    setCoverage(null); // coverage counted this line: check again
+    showToast(t('Message deleted'), 'ok', () => { setSegments((ss) => (ss.some((x) => x.id === gone.id) ? ss : [...ss, gone].sort((a, b) => a.t - b.t))); setToast(null); });
+  }
   const toggleFlag = (seg) => { if (seg.flag?.sent) retractDoubt(classCode, lessonId.current, seg).catch(() => {}); patch(seg.id, seg.flag ? { flag: null } : { flag: { note: '', page: String(seg.crew?.homework?.questionPage || seg.crew?.homework?.exercisePage || seg.crew?.book?.printedPage || ''), at: Date.now() } }); if (!seg.flag) setTab('flagged'); };
   function runAgent(seg, id) {
     if (id === 'book') crewLine(seg);
@@ -747,7 +757,7 @@ export default function Room({ query, nav }) {
                 {targets.map((l) => <span key={l}>{targetOf(l).label}{targetOf(l).status === 'beta' ? <em className="beta">{t("beta")}</em> : null}</span>)}
               </div>
               <div className="list" ref={listRef} onScroll={(e) => { const el = e.currentTarget; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
-                {segments.map((s, i) => <Row key={s.id} index={i + 1} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} onFlag={toggleFlag} onJump={jump} onAgent={runAgent} onOpenBook={() => setBookOpened(true)} armed={armed ? LINE_AGENTS.find((a) => a.id === armed)?.name : null} onPick={pickAgent} bookReady={bookReady} onDraw={drawFor} aiReady={ai !== false} />)}
+                {segments.map((s, i) => <Row key={s.id} index={i + 1} seg={s} targets={targets} audio={audio[s.id]} onLost={lost} onRetry={retry} onMark={toggleMark} flash={flash === s.id} onFlag={toggleFlag} onDelete={deleteSeg} onJump={jump} onAgent={runAgent} onOpenBook={() => setBookOpened(true)} armed={armed ? LINE_AGENTS.find((a) => a.id === armed)?.name : null} onPick={pickAgent} bookReady={bookReady} onDraw={drawFor} aiReady={ai !== false} />)}
                 {!segments.length && <p className="empty-note">{t("Start talking. Finished sentences appear here with their translation.")}</p>}
               </div>
               <div className={'interim' + (held ? ' paused' : '')} aria-live="off">
@@ -791,7 +801,7 @@ export default function Room({ query, nav }) {
       )}
       {pv.modal}
       {popup && <AgentPopup agents={popup.agents} messages={segments.map((s, i) => ({ index: i + 1, t: s.t, text: s.text, status: s.status }))} onPick={popupPick} onClose={() => { setPopup(null); finishVoice(); }} />}
-      {toast && <div className={'crew-toast ' + toast.kind} role="status">{toast.msg}</div>}
+      {toast && <div className={'crew-toast ' + toast.kind} role="status">{toast.msg}{toast.undo && <button className="toast-undo" onClick={toast.undo}>{t('Undo')}</button>}</div>}
     </div>
   );
 }
