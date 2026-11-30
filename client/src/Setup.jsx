@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { get } from './api.js';
 import { SPEAKERS, TARGETS, speakerOf } from './langs.js';
-import { getSR, srSupported } from './engine.js';
+import { getSR } from './engine.js';
 
 const TRY = { hinglish: '“तो बच्चों, force equals mass into acceleration”', en: '“Force equals mass into acceleration”', hi: '“बल बराबर द्रव्यमान गुणा त्वरण”' };
 

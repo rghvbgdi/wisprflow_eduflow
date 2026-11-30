@@ -140,28 +140,6 @@ export function FormulaBoard({ formulas, segments = [], lang, onJump, onAsk, com
   );
 }
 
-/* ---------------- Key terms ---------------- */
-export function TermsPanel({ terms, lang, onOpen }) {
-  const [open, setOpen] = useState(null);
-  const [defs, setDefs] = useState({});
-  async function pickTerm(t) {
-    setOpen((o) => (o === t ? null : t));
-    onOpen?.(t);
-    if (defs[t] !== undefined) return;
-    setDefs((d) => ({ ...d, [t]: '…' }));
-    try { const r = await post('/api/define', { term: t, lang }); setDefs((d) => ({ ...d, [t]: r.meaning || 'The meaning needs the AI key.' })); }
-    catch { setDefs((d) => ({ ...d, [t]: 'Could not load the meaning.' })); }
-  }
-  return (
-    <div className="panel-body" data-tour="terms">
-      <p className="panel-intro">{t("Subject words from the class. Tap one for its meaning in your language.")}</p>
-      {!terms.length && <p className="empty-note">{t("Key terms appear here as the class goes on.")}</p>}
-      <div className="chips wrap">{terms.map((t) => <button key={t} className={'chip term' + (open === t ? ' on' : '')} onClick={() => pickTerm(t)}>{t}</button>)}</div>
-      {open && <p className="def"><b>{open}</b> {defs[open]}</p>}
-    </div>
-  );
-}
-
 /* ---------------- Important: homework, tests, deadlines + starred lines ---------------- */
 const NOTICE_ICON = { homework: 'book', test: 'alert', deadline: 'alert', important: 'sparkle' };
 export function ImportantPanel({ segments, lang, onJump, onUnmark, compact }) {

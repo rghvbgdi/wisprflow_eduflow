@@ -15,6 +15,13 @@ export default function CrewAnswer({ d, lang, onJump }) {
   const [orig, setOrig] = useState(false);
   if (f.error) return <p className="warnline">{f.message}</p>;
   if (f.clarify) return <p className="a-text">{f.clarify}</p>;
+  if (!f.found && f.passagesOnly)
+    return (
+      <div className="crew-none">
+        <p className="a-text muted">{t(f.note || 'Showing the most relevant passages from the book.')}</p>
+        {f.book.citations.slice(0, 2).map((c, i) => <SourceCard key={c.n} c={c} first={i === 0} />)}
+      </div>
+    );
   if (!f.found)
     return (
       <div className="crew-none">

@@ -3,7 +3,7 @@ import { askBook, getDocVersion, DOC_ID } from './book.js';
 import { validateQuestion } from './guard.js';
 import { normalizeFilters } from './filters.js';
 import { cacheKey, cacheLookup, cacheStore } from './semcache.js';
-import { rlog, qid } from './log.js';
+import { rlog } from './log.js';
 
 export async function askGuarded({ question, lang = 'en', filters }) {
   const v = await validateQuestion(question);

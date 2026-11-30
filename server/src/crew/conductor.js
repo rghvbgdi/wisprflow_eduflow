@@ -77,6 +77,8 @@ export async function runCrew({ question, lang = 'en', segments = [], nowT, emit
   } else if (classOk) english = cls.data.text;
   if (!english && steps.visual.run && segments.length) english = segments.slice(-2).map((x) => x.text).join(' ').slice(0, 400);
   const found = !!english;
+  // no AI key: the Book Agent can still return the best passages, so the crew shows them instead of "not covered"
+  const passagesOnly = !found && !!book?.data?.inBook && !book.data.text && (book.data.citations || []).length > 0;
 
   // 3) Visual and Language agents work on the merged answer at the same time
   let lng = null;
@@ -91,7 +93,7 @@ export async function runCrew({ question, lang = 'en', segments = [], nowT, emit
   const ms = nowMs() - T0;
   const calls = [cls, book, lng, vis].reduce((n, a) => n + (a?.data?.calls || 0), 0);
   const final = {
-    question, intent, found,
+    question, intent, found, passagesOnly, note: passagesOnly ? book.data.note : undefined,
     answer: found ? { english, text: lng?.data?.text && lng.status === 'ok' ? lng.data.text : english, language: lng?.status === 'ok' ? lng.data.language : 'English', translated: lng?.status === 'ok' } : null,
     diagram: vis?.data?.diagram || null,
     class: cls ? { found: classOk, time: c0?.time || null, segId: c0?.segId || null, text: cls.data.text, lines: (cls.data.lines || []).map((s) => ({ id: s.id, text: s.text })) } : null,

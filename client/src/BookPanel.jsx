@@ -1,7 +1,7 @@
 import { t } from './i18n.jsx';
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
-import { get, post, url } from './api.js';
+import { get, post } from './api.js';
 import { speak } from './engine.js';
 import HoldMic from './HoldMic.jsx';
 import { Highlighted, useOpenPage } from './SourceViewer.jsx';

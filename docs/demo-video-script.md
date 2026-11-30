@@ -1,17 +1,16 @@
-# EduFlow demo video script (target 2:40, hard limit 3:00)
+# EduFlow demo video script (target 2:45, hard limit 3:00)
 
-Upload to **YouTube as Public or Unlisted**. Record Chrome at 1080p on the live link or `docker compose up` (http://localhost:8080) with `GROQ_API_KEY` set. Speak into the mic yourself: that is the strongest proof. Never show the API key.
+Upload to **YouTube as Public or Unlisted**. Record Chrome at 1080p on `docker compose up` (http://localhost:8080) or the live link, with `GROQ_API_KEY` and `TAVILY_API_KEY` set. Speak into the mic yourself. Never show a key. Choose the defaults in setup (Hindi + English, English).
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 to 0:10 | Home page | "When the teacher speaks one language and students understand another, students lose the class, especially in offline classrooms. EduFlow fixes that." |
-| 0:10 to 0:25 | **Set up my class** → Offline → Hindi + English → हिन्दी → mic check (speak, words appear) → **Start the guided class** | "Four quick steps, and a mic check so it works first time." |
-| 0:25 to 1:10 | Guided class: speak each prompted line (hello → topic → formula → homework). Pause on each green success card. | "I'm the teacher; this is the student's screen. My sentence appears in Hindi; the topic becomes a key term; the formula is pinned with what each symbol means; and homework said out loud is caught automatically." |
-| 1:10 to 1:30 | Student step: **Hold class**, press and hold the mic, ask "F = m × a का मतलब क्या है?" | "Now I'm the student. I hold the class and ask by voice. The answer comes from what was just taught, with the time." |
-| 1:30 to 1:45 | Your turn: tap **I'm lost**, **☆ Mark**, a key term, "What did I miss?" | "One tap explains a line simply, stars it for exams, or catches me up." |
-| 1:45 to 2:10 | **Ask book** tab: ask "What is Newton's third law?" (answer with page link), then ask "What is Ohm's law?" and tap **Yes, search the web** | "Students can also ask their textbook. Answers come from the book with the page. If it's not in the book, it asks before searching the web." |
-| 2:10 to 2:40 | **End class** → revision-kit tour: recap, formula sheet, homework, **Create practice questions** (answer one), **Download notes** | "When class ends: a recap, formula sheet, homework list, a quiz made from this class, and notes to download." |
-| 2:40 to 2:50 | Saved lessons | "Every class is saved and searchable. EduFlow: one teacher, every language." |
+| 0:00 to 0:12 | Home page: pitch cards, "Meet the crew" strip, book chip | "When a teacher mixes Hindi and English, students lose the class. EduFlow follows the class live and sends a crew of AI agents to the textbook, only when the student asks." |
+| 0:12 to 0:25 | **Start demo** → Best use case → English → mic check | "Three taps, with the best choices already selected." |
+| 0:25 to 0:55 | Stage 1: teacher line with formula. Show Hindi + English colouring, Formulas tab, **Call crew → Class Agent** | "Hindi and English in one sentence, translated live. The formula is pinned. I choose the Class Agent to recall what was said." |
+| 0:55 to 1:35 | Stage 2: read the cabinet question. **Call crew → Book Agent** (see page 128 in the big viewer), then **→ Visual Agent** (force diagram) | "The same question is in the NCERT book: the Book Agent finds the page, the Visual Agent draws it. Two agents on one message." |
+| 1:35 to 1:55 | Stage 3: homework line → Notes tab with page number | "Homework said out loud is saved, and the Book Agent finds its page: question 10, page 44." |
+| 1:55 to 2:15 | Stage 4: ⚑ Doubt on the homework message → Doubts tab → Find in book → Copy for my teacher | "A student can save any message as a doubt, with a note in their language and the book page, for the teacher." |
+| 2:15 to 2:35 | Stage 5: Crew tab, ask "Who wrote Julius Caesar?" → crew says not covered → **Yes, search the web** | "Not in the class or the book? The crew asks before going to the web." Show the live crew panel with agents working. |
+| 2:35 to 2:50 | Switch language to Hindi/Telugu: whole interface changes. **End class** → revision kit | "Everything except the teacher's words follows the student's language. Then a revision kit." |
 
-**Fallback if the room is noisy or the mic fails while recording:** every guided step has *Type it instead*. Say so in the voice-over.
-
+**Fallback if the room is noisy or the mic fails:** every guided step has *Type it*. Say so in the voice-over.
